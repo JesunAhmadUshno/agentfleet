@@ -32,14 +32,23 @@ with zero checkpointed state loss: the node is a cache and an
 executor, never the only holder of state.
 
 Honest scope: node and coordinator share the cluster secret on one
-machine, so token verification is local. Production form is SPIFFE
-SVIDs with mTLS between nodes (SPEC.md mapping); the API shape and
-the attenuation rules are the parts this file claims.
+machine, so token verification is local. The API shape and the
+attenuation rules are the parts this file claims.
+
+v7 note: when SVID material is supplied (boot_node's tls_material,
+or the process entry point's --svid-* arguments), the node serves
+the same API over mTLS instead: the node's SPIRE-issued SVID is
+its server certificate, a client certificate is required at the
+handshake, and the peer's SPIFFE ID, read from the presented
+certificate, must be in the node's allowlist before any route is
+served (agentfleet/mtls.py). Plain HTTP remains the weaker
+shared-secret mode and is labelled that way in the docs.
 """
 from __future__ import annotations
 import argparse, json, os, signal, sys, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+from . import mtls as _mtls
 from .identity import IdentityAuthority
 from .runner import ProcessRunner
 from .store import DiskSnapshotStore
@@ -187,6 +196,21 @@ def make_node_handler(service: NodeService):
             return json.loads(self.rfile.read(n).decode())
 
         def _handle(self, method: str) -> None:
+            if getattr(self.server, "tls_enabled", False):
+                # v7 mTLS: the handshake already required a client
+                # certificate chained to the trust bundle. What
+                # remains is identity: the SPIFFE ID in that
+                # certificate must be one this node accepts work
+                # from. A valid certificate with an unexpected ID is
+                # refused here, with the presented ID named.
+                presented = _mtls.peer_spiffe_ids(self.request)
+                allowed = getattr(self.server, "allowed_peer_ids", set())
+                if not any(p in allowed for p in presented):
+                    self.close_connection = True
+                    self._send(403, {"error": "peer SPIFFE ID not allowed: "
+                                     f"presented {presented or 'none'}, "
+                                     f"allowed {sorted(allowed)}"})
+                    return
             route, arg = _route(method, self.path)
             if route is None:
                 self._send(404, {"error": f"no such route: {method} {self.path}"})
@@ -246,24 +270,63 @@ class NodeServer(ThreadingHTTPServer):
     daemon_threads = True
     allow_reuse_address = True
 
-    def __init__(self, service: NodeService, host: str = "127.0.0.1", port: int = 0):
+    def handle_error(self, request, client_address):
+        # A plain-HTTP or otherwise malformed connection to an mTLS
+        # listener dies inside the TLS handshake; the default
+        # handler prints a full traceback for what is an expected,
+        # refused connection. One line is the honest amount of log.
+        exc = sys.exc_info()[1]
+        print(f"node: refused connection from {client_address}: "
+              f"{type(exc).__name__}: {exc}", file=sys.stderr, flush=True)
+
+    def __init__(self, service: NodeService, host: str = "127.0.0.1", port: int = 0,
+                 tls_material=None, allowed_peer_ids=None):
         self.service = service
+        self.tls_enabled = tls_material is not None
+        self.allowed_peer_ids = set(allowed_peer_ids or ())
         super().__init__((host, port), make_node_handler(service))
+        if tls_material is not None:
+            ctx = _mtls.server_context(tls_material)
+            self.socket = ctx.wrap_socket(self.socket, server_side=True)
 
     @property
     def url(self) -> str:
         host, port = self.server_address[:2]
-        return f"http://{host}:{port}"
+        scheme = "https" if self.tls_enabled else "http"
+        return f"{scheme}://{host}:{port}"
+
+def rebind_server(server: NodeServer, tls_material=None,
+                  allowed_peer_ids=None) -> NodeServer:
+    """Stop a node's listener and rebind a new one on the same
+    address, over the SAME NodeService. This is the v7 certificate
+    rotation path: re-fetch the SVID, rebind the listener on the
+    new material, and every actor, checkpoint, and counter in the
+    service carries over untouched, because none of it ever lived
+    in the listener. Labelled exactly that: re-fetch plus listener
+    restart, not a hot socket swap."""
+    host, port = server.server_address[:2]
+    service = server.service
+    server.shutdown()
+    server.server_close()
+    return NodeServer(service, host=host, port=port,
+                      tls_material=tls_material,
+                      allowed_peer_ids=allowed_peer_ids)
 
 def boot_node(node_id: str, store_dir: str, secret: bytes,
-              host: str = "127.0.0.1", port: int = 0):
+              host: str = "127.0.0.1", port: int = 0,
+              tls_material=None, allowed_peer_ids=None):
     """Build the node service and server and write the ready file
     (atomically, so a reader never sees a partial file). Split out of
     main() so the boot path is unit-testable in-process; the process
-    entry point below only adds argument parsing and the serve loop."""
+    entry point below only adds argument parsing and the serve loop.
+    With tls_material given, the server speaks mTLS and the ready
+    file's URL is https."""
     service = NodeService(secret, node_id, store_dir)
-    server = NodeServer(service, host=host, port=port)
-    ready = {"node_id": node_id, "url": server.url, "pid": os.getpid()}
+    server = NodeServer(service, host=host, port=port,
+                        tls_material=tls_material,
+                        allowed_peer_ids=allowed_peer_ids)
+    ready = {"node_id": node_id, "url": server.url, "pid": os.getpid(),
+             "tls": server.tls_enabled}
     ready_path = os.path.join(store_dir, "ready.json")
     tmp_path = ready_path + ".tmp"
     with open(tmp_path, "w") as f:
@@ -280,13 +343,40 @@ def main(argv=None) -> int:
     ap.add_argument("--port", type=int, default=0)
     ap.add_argument("--store-dir", required=True)
     ap.add_argument("--secret", default=os.environ.get("AGENTFLEET_SECRET"))
+    ap.add_argument("--svid-cert", default=None,
+                    help="v7 mTLS: this node's SVID certificate (PEM)")
+    ap.add_argument("--svid-key", default=None,
+                    help="v7 mTLS: this node's SVID private key (PEM)")
+    ap.add_argument("--svid-bundle", default=None,
+                    help="v7 mTLS: the SPIRE trust bundle (PEM)")
+    ap.add_argument("--peer-ids", default="",
+                    help="v7 mTLS: comma-separated SPIFFE IDs accepted as peers")
     args = ap.parse_args(argv)
     if not args.secret:
         print("node: no secret (pass --secret or set AGENTFLEET_SECRET)", file=sys.stderr)
         return 2
+    tls_material = None
+    allowed = None
+    if args.svid_cert:
+        if not (args.svid_key and args.svid_bundle):
+            print("node: --svid-cert requires --svid-key and --svid-bundle",
+                  file=sys.stderr)
+            return 2
+        from .spiffe import parse_svid_spiffe_ids
+        with open(args.svid_cert, "rb") as f:
+            ids = parse_svid_spiffe_ids(f.read())
+        if not ids:
+            print("node: --svid-cert carries no SPIFFE ID", file=sys.stderr)
+            return 2
+        tls_material = _mtls.SvidMaterial(spiffe_id=ids[0],
+                                          cert_path=args.svid_cert,
+                                          key_path=args.svid_key,
+                                          bundle_path=args.svid_bundle)
+        allowed = {p.strip() for p in args.peer_ids.split(",") if p.strip()}
     service, server = boot_node(args.node_id, args.store_dir,
                                 args.secret.encode(), host=args.host,
-                                port=args.port)
+                                port=args.port, tls_material=tls_material,
+                                allowed_peer_ids=allowed)
     print(f"AgentFleet node {args.node_id} on {server.url} "
           f"(store: {args.store_dir})", flush=True)
     signal.signal(signal.SIGTERM,

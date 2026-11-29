@@ -53,12 +53,24 @@ set before the coordinator proceeds; with none attached, the v5
 behaviour above is unchanged. The coordinator process itself is
 still one process: what is replicated is the control state, not
 the coordinator's execution, and the docs say so.
+
+v7 note: when the coordinator is built with tls_material (its own
+SPIRE-issued SVID), every node call runs over mTLS: the
+coordinator presents its SVID, the node's SVID must chain to the
+trust bundle at the handshake, and after connect the coordinator
+checks the presented SPIFFE ID is exactly the node it meant to
+call before sending the request (agentfleet/mtls.py). A node
+whose certificate names a different workload is never sent work.
+Without tls_material, calls stay on the v5 plain-HTTP
+shared-secret mode, the weaker mode, labelled as such.
 """
 from __future__ import annotations
+import http.client
 import json, os, socket, subprocess, sys, threading, time
-import urllib.request, urllib.error
+import urllib.request, urllib.error, urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+from . import mtls as _mtls
 from .identity import IdentityAuthority, Token
 from .node import NodeService, NodeServer
 from .observability import Span
@@ -81,8 +93,14 @@ def _free_port() -> int:
 
 class Coordinator:
     def __init__(self, secret: bytes, store_dir: str,
-                 heartbeat_interval: float = 0.5, loss_timeout: float = 1.5):
+                 heartbeat_interval: float = 0.5, loss_timeout: float = 1.5,
+                 tls_material=None):
         self.authority = IdentityAuthority(secret)
+        # v7: our own SVID, presented on every node call; node calls
+        # to https URLs run over mTLS with per-node peer ID checks.
+        self.tls_material = tls_material
+        self._tls_context = (_mtls.client_context(tls_material)
+                             if tls_material is not None else None)
         self.store_dir = store_dir
         os.makedirs(store_dir, exist_ok=True)
         self.traces = SQLiteTraceStore(os.path.join(store_dir, "trace.db"))
@@ -168,8 +186,55 @@ class Coordinator:
         self._trace("NODE_REGISTERED", node=node_id, url=url)
         return self.nodes[node_id]
 
+    def _call_mtls(self, node: dict, method: str, path: str,
+                   body: dict | None = None, timeout: float = 5.0) -> dict:
+        """One node call over mTLS (v7). The handshake requires the
+        node's SVID to chain to the trust bundle; after connect,
+        the presented SPIFFE ID must be exactly this node's ID
+        before the request is sent. Anything else closes the
+        connection and raises NodeUnreachable with the presented
+        IDs named."""
+        parts = urllib.parse.urlsplit(node["url"])
+        data = json.dumps(body).encode() if body is not None else None
+        conn = http.client.HTTPSConnection(parts.hostname, parts.port,
+                                           context=self._tls_context,
+                                           timeout=timeout)
+        try:
+            conn.connect()
+            presented = _mtls.peer_spiffe_ids(conn.sock)
+            expected = _mtls.node_spiffe_id(node["node_id"])
+            if expected not in presented:
+                conn.close()
+                raise NodeUnreachable(
+                    f"node {node['node_id']} presented SPIFFE IDs "
+                    f"{presented or 'none'} over mTLS, expected {expected}")
+            headers = {"X-AgentFleet-Token": self._dispatch.raw}
+            if data is not None:
+                headers["Content-Type"] = "application/json"
+            conn.request(method, path, body=data, headers=headers)
+            resp = conn.getresponse()
+            raw = resp.read().decode()
+            try:
+                payload = json.loads(raw) if raw else {}
+            except json.JSONDecodeError:
+                payload = {"error": raw}
+            if resp.status >= 400:
+                raise NodeUnreachable(
+                    f"node {node['node_id']} answered {resp.status}: "
+                    f"{payload.get('error', resp.reason)}")
+            return payload
+        except NodeUnreachable:
+            raise
+        except Exception as e:
+            raise NodeUnreachable(f"node {node['node_id']} unreachable "
+                                  f"over mTLS: {e}")
+        finally:
+            conn.close()
+
     def _call(self, node: dict, method: str, path: str,
               body: dict | None = None, timeout: float = 5.0) -> dict:
+        if self._tls_context is not None and node["url"].startswith("https://"):
+            return self._call_mtls(node, method, path, body, timeout)
         data = json.dumps(body).encode() if body is not None else None
         req = urllib.request.Request(node["url"] + path, data=data, method=method)
         req.add_header("X-AgentFleet-Token", self._dispatch.raw)
@@ -216,23 +281,52 @@ class Coordinator:
         with self._lock:
             self.checkpoints[actor_id] = h
             self.actor_state[actor_id] = state
-        node = self._pick_node(exclude=self.placements.get(actor_id))
-        if node is None:
+        # v7: placement retries across nodes. The v7 scale
+        # benchmark kills 3 nodes at once; a node can be dead but
+        # not yet marked dead (its loss timeout has not run), and
+        # the first version of this method aimed a placement at
+        # exactly such a node and let the transport error escape,
+        # stranding the re-placement. Now a failed call marks the
+        # target dead and placement tries the next node, bounded
+        # by the node count. The newly dead node's own actors are
+        # re-placed by the caller's drain pass (tick / run_task).
+        out = None
+        node = None
+        last_err: NodeUnreachable | None = None
+        for _attempt in range(max(1, len(self.nodes))):
+            node = self._pick_node(exclude=self.placements.get(actor_id))
+            if node is None:
+                if last_err is not None:
+                    # every candidate failed at the transport: the
+                    # named failure is the evidence (a node answering
+                    # 500 must stay visible as a 500, v6 contract)
+                    raise last_err
+                raise RuntimeError("no alive node available for placement")
+            if self.control_plane is not None:
+                # v6: the placement commits through the replicated
+                # control plane BEFORE the actor lands on the node. A
+                # placement the replica set will not commit does not
+                # proceed: fail closed, never silently unrecorded.
+                out_cp = self._control_write("placement",
+                                             f"placement:{actor_id}",
+                                             node["node_id"])
+                if not out_cp.get("committed"):
+                    raise RuntimeError(
+                        f"placement of {actor_id} was not committed by the "
+                        f"control plane: {out_cp}")
+            try:
+                out = self._call(node, "POST", "/actors",
+                                 {"actor_id": actor_id, "state": state})
+                break
+            except NodeUnreachable as e:
+                last_err = e
+                self._mark_dead(node["node_id"],
+                                "placement call failed: node unreachable")
+                out = None
+        if out is None or node is None:
+            if last_err is not None:
+                raise last_err
             raise RuntimeError("no alive node available for placement")
-        if self.control_plane is not None:
-            # v6: the placement commits through the replicated
-            # control plane BEFORE the actor lands on the node. A
-            # placement the replica set will not commit does not
-            # proceed: fail closed, never silently unrecorded.
-            out_cp = self._control_write("placement",
-                                         f"placement:{actor_id}",
-                                         node["node_id"])
-            if not out_cp.get("committed"):
-                raise RuntimeError(
-                    f"placement of {actor_id} was not committed by the "
-                    f"control plane: {out_cp}")
-        out = self._call(node, "POST", "/actors",
-                         {"actor_id": actor_id, "state": state})
         with self._lock:
             old = self.placements.get(actor_id)
             if old and old in self.nodes:
@@ -261,9 +355,12 @@ class Coordinator:
         except NodeUnreachable:
             # the node died under us: detect, re-place, retry once.
             # The retry is the in-flight loss of the kill, counted.
+            # v7: the drain pass re-places every dead node's actors,
+            # not only this node's, because a multi-kill can have
+            # marked several nodes dead by now.
             self.inflight_retries += 1
             self._mark_dead(node_id, "task call failed: node unreachable")
-            self._replace_node_actors(node_id)
+            self._drain_dead_nodes()
             if actor_id not in self.placements:
                 raise
             node = self.nodes[self.placements[actor_id]]
@@ -324,24 +421,55 @@ class Coordinator:
         replaced, loss = 0, 0
         for actor_id in actors:
             state = self.actor_state.get(actor_id, {})
-            out = self.place_actor(actor_id, state)
-            # the non-trivial check: ask the surviving node, across the
-            # process boundary, what state it actually holds for this
-            # actor, and compare it to the checkpoint of record. A
-            # mismatch here is real checkpointed state loss.
-            held = self._call(self.nodes[out["node"]], "GET",
-                              f"/actors/{actor_id}")
-            if held.get("state") != state:
+            # v7: the verification call gets the same multi-kill
+            # treatment as placement: if the surviving node dies
+            # between placement and verification, place again
+            # elsewhere (bounded), instead of letting the transport
+            # error strand the whole re-placement pass.
+            held_state = None
+            placed_node = None
+            for _attempt in range(max(1, len(self.nodes))):
+                try:
+                    out = self.place_actor(actor_id, state)
+                    held = self._call(self.nodes[out["node"]], "GET",
+                                      f"/actors/{actor_id}")
+                    held_state = held.get("state")
+                    placed_node = out["node"]
+                    break
+                except NodeUnreachable:
+                    continue
+            # the non-trivial check: the state the surviving node
+            # reports holding, across the process boundary, against
+            # the checkpoint of record. A mismatch (or an actor that
+            # could not be placed anywhere) is real checkpointed
+            # state loss, counted, never asserted away.
+            state_lost = held_state != state
+            if state_lost:
                 loss += 1
                 self.replacement_state_loss += 1
             with self._lock:
                 self.nodes[dead_node_id]["actors"].discard(actor_id)
-            replaced += 1
-            self.replacements += 1
+            if placed_node is not None:
+                replaced += 1
+                self.replacements += 1
             self._trace("REPLACEMENT", actor=actor_id, from_node=dead_node_id,
-                        to_node=out["node"],
-                        state_loss=held.get("state") != state)
+                        to_node=placed_node, state_loss=state_lost)
         return {"replaced": replaced, "state_loss": loss}
+
+    def _drain_dead_nodes(self) -> dict:
+        """Re-place the actors of every dead node that still hosts
+        any (v7). Placement and re-placement can mark further nodes
+        dead as a side effect during a multi-kill; this pass, run
+        at the end of tick and of the run_task loss path, makes
+        sure no dead node is left holding actors unplaced."""
+        totals = {"replaced": 0, "state_loss": 0}
+        for node_id in list(self.nodes):
+            node = self.nodes[node_id]
+            if not node["alive"] and node["actors"]:
+                out = self._replace_node_actors(node_id)
+                totals["replaced"] += out["replaced"]
+                totals["state_loss"] += out["state_loss"]
+        return totals
 
     def tick(self, now: float | None = None) -> dict:
         """One coordinator control pass: heartbeat every node, mark
@@ -357,10 +485,17 @@ class Coordinator:
                 continue
             if now - node["last_seen"] > self.loss_timeout:
                 self._mark_dead(node_id, "heartbeat missed past loss timeout")
-                out = self._replace_node_actors(node_id)
                 actions["lost"].append(node_id)
-                actions["replaced"] += out["replaced"]
-                actions["state_loss"] += out["state_loss"]
+        # v7: one drain pass at the end re-places the actors of
+        # every node marked dead in this pass, including any that
+        # placement itself marked dead along the way (multi-kill).
+        # The "lost" list keeps its v5 meaning (deaths this tick's
+        # heartbeat pass detected); a death detected by a task or
+        # placement call is visible in the node's alive flag, which
+        # is what the v7 scale benchmark polls for detection.
+        out = self._drain_dead_nodes()
+        actions["replaced"] += out["replaced"]
+        actions["state_loss"] += out["state_loss"]
         return actions
 
     # ---- halt and status ----
@@ -538,16 +673,43 @@ class Cluster:
     exercises the same boot path."""
     def __init__(self, root: str, n_nodes: int = 3,
                  secret: bytes = b"agentfleet-cluster-dev-secret-0123456789",
-                 heartbeat_interval: float = 0.5, loss_timeout: float = 1.5):
+                 heartbeat_interval: float = 0.5, loss_timeout: float = 1.5,
+                 spire: dict | None = None):
         self.root = root
         self.n_nodes = n_nodes
         self.secret = secret
         self.heartbeat_interval = heartbeat_interval
         self.loss_timeout = loss_timeout
+        # v7: spire = {"agent_socket": ..., "agent_bin": ...,
+        # "out_dir": ...} turns on mTLS: the SVID set is fetched
+        # from the running SPIRE agent at start, the coordinator
+        # presents the coordinator SVID, and each node process is
+        # launched with its own SVID and the coordinator's SPIFFE
+        # ID as its only accepted peer. None: v5 shared-secret mode.
+        self.spire = spire
+        self.svid_records: list[dict] = []
+        self._node_materials: dict[str, _mtls.SvidMaterial] = {}
+        self._coordinator_material: _mtls.SvidMaterial | None = None
         self.procs: dict[str, subprocess.Popen] = {}
         self.coordinator: Coordinator | None = None
         self.server: ClusterServer | None = None
         self.operator_token: Token | None = None
+
+    def _prepare_mtls(self) -> None:
+        from .spiffe import fetch_svid_set, pick_svid
+        expect = [_mtls.coordinator_spiffe_id()] + [
+            _mtls.node_spiffe_id(f"node-{i}")
+            for i in range(1, self.n_nodes + 1)]
+        out_dir = self.spire.get("out_dir") or os.path.join(self.root, "svids")
+        self.svid_records = fetch_svid_set(
+            self.spire["agent_socket"], self.spire["agent_bin"],
+            out_dir=out_dir, expect_ids=expect, timeout_s=45.0)
+        self._coordinator_material = _mtls.SvidMaterial.from_record(
+            pick_svid(self.svid_records, _mtls.coordinator_spiffe_id()))
+        for i in range(1, self.n_nodes + 1):
+            node_id = f"node-{i}"
+            self._node_materials[node_id] = _mtls.SvidMaterial.from_record(
+                pick_svid(self.svid_records, _mtls.node_spiffe_id(node_id)))
 
     def _node_env(self) -> dict:
         env = dict(os.environ)
@@ -559,15 +721,28 @@ class Cluster:
     def start(self, subject: str = "operator") -> dict:
         os.makedirs(self.root, exist_ok=True)
         repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        if self.spire is not None:
+            self._prepare_mtls()
+            self.coordinator = Coordinator(
+                self.secret, os.path.join(self.root, "coordinator"),
+                heartbeat_interval=self.heartbeat_interval,
+                loss_timeout=self.loss_timeout,
+                tls_material=self._coordinator_material)
         for i in range(1, self.n_nodes + 1):
             node_id = f"node-{i}"
             store = os.path.join(self.root, node_id)
             os.makedirs(store, exist_ok=True)
             port = _free_port()
+            cmd = [sys.executable, "-m", "agentfleet.node",
+                   "--node-id", node_id, "--host", "127.0.0.1",
+                   "--port", str(port), "--store-dir", store]
+            if node_id in self._node_materials:
+                m = self._node_materials[node_id]
+                cmd += ["--svid-cert", m.cert_path, "--svid-key", m.key_path,
+                        "--svid-bundle", m.bundle_path,
+                        "--peer-ids", _mtls.coordinator_spiffe_id()]
             proc = subprocess.Popen(
-                [sys.executable, "-m", "agentfleet.node",
-                 "--node-id", node_id, "--host", "127.0.0.1",
-                 "--port", str(port), "--store-dir", store],
+                cmd,
                 cwd=repo, env=self._node_env(),
                 stdout=open(os.path.join(store, "node.log"), "w"),
                 stderr=subprocess.STDOUT)
@@ -593,13 +768,15 @@ class Cluster:
                 self.coordinator = Coordinator(
                     self.secret, os.path.join(self.root, "coordinator"),
                     heartbeat_interval=self.heartbeat_interval,
-                    loss_timeout=self.loss_timeout)
+                    loss_timeout=self.loss_timeout,
+                    tls_material=self._coordinator_material)
             self.coordinator.register_node(node_id, ready["url"])
         self.server = ClusterServer(self.coordinator)
         t = threading.Thread(target=self.server.serve_forever, daemon=True)
         t.start()
         self.operator_token = self.coordinator.issue_operator_token(subject)
         info = {"url": self.server.url, "operator_token": self.operator_token.raw,
+                "transport": "mtls" if self.spire is not None else "shared-secret",
                 "nodes": {nid: self.coordinator.nodes[nid]["url"]
                           for nid in self.procs}}
         with open(os.path.join(self.root, "coordinator.json"), "w") as f:

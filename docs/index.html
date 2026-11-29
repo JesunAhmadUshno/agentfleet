@@ -6,7 +6,7 @@
 <meta name="page-type" content="software">
 <meta name="site-kind" content="software">
 <title>AgentFleet: four problems, one fleet, every receipt</title>
-<meta name="description" content="AgentFleet solves the four problems Katelyn Lesse (Anthropic) named for multiagent systems, in tested stdlib Python: stateful bursty infrastructure, agent identity, isolation, and halting. Measured results, audited 190/190, Jev graded.">
+<meta name="description" content="AgentFleet solves the four problems Katelyn Lesse (Anthropic) named for multiagent systems, in tested stdlib Python: stateful bursty infrastructure, agent identity, isolation, and halting. Measured results, audited 220/220, Jev graded.">
 <meta property="og:title" content="AgentFleet">
 <meta property="og:description" content="Thousands of persistent agents only work if engineers solve four problems first. AgentFleet solves each one with an enforceable, tested mechanism, not a guideline.">
 <meta property="og:type" content="website">
@@ -49,11 +49,11 @@
         </div>
         <p class="muted" style="font-size:0.95rem">By Jesun Ahmad Ushno, AI Engineer, Toronto. Built 2026-11-29.</p>
         <div class="hero-stats">
-          <div class="stat"><b>135</b><span>tests passed, 0 failed (v6 suite)</span></div>
-          <div class="stat"><b>190/190</b><span>audit checks, scope in the evidence section</span></div>
-          <div class="stat"><b>96%</b><span>line coverage, 2,810 of 2,934 statements</span></div>
+          <div class="stat"><b>150</b><span>tests passed, 0 failed (v7 suite, SPIRE live)</span></div>
+          <div class="stat"><b>220/220</b><span>audit checks, scope in the evidence section</span></div>
+          <div class="stat"><b>96%</b><span>line coverage, 5,018 of 5,206 statements</span></div>
         </div>
-        <p class="muted" style="font-size:0.9rem; max-width:32rem">Jev (jev-1.13.0) grades AgentFleet a solid reference implementation, not a production system: readiness 1.02 of 3. That verdict sits beside every score on this page.</p>
+        <p class="muted" style="font-size:0.9rem; max-width:32rem">Jev (jev-1.13.0) grades AgentFleet a solid reference implementation, not a production system: readiness 1.11 of 3 on the first v7 call, 1.00 on re-evaluation. That verdict sits beside every score on this page.</p>
       </div>
       <div class="sim-panel" id="sim">
         <div class="sim-top">
@@ -170,7 +170,7 @@
           <li><b>mechanism</b><span>SPIFFE-style workload IDs and short-lived signed tokens. Every token records actor and subject separately, so a log always tells the agent from the human.</span></li>
           <li><b>consent</b><span>A bounded grant: named scopes, an expiry, and an action budget. Revocable at any time, and revocation is tested mid-flight.</span></li>
           <li><b>measured</b><span>Consent revoked mid-flight in the chaos runs: 0 of 5 later actions succeeded.</span></li>
-          <li><b>production form</b><span>SPIFFE and SPIRE SVIDs (real issuance since v6), OAuth 2.0 Token Exchange, RFC 8693.</span></li>
+          <li><b>production form</b><span>SPIFFE and SPIRE SVIDs (real issuance since v6, mTLS transport since v7), OAuth 2.0 Token Exchange, RFC 8693.</span></li>
         </ul>
       </div>
     </div>
@@ -318,39 +318,45 @@
         <tr><td>control chaos: Raft leader SIGKILLed mid-goal</td><td>election 552.5 ms, committed placements 6 before, 6 after, lost 0, recovery wall 1,943.3 ms</td><td>election 771.7 ms, lost 0, recovery wall 1,946.1 ms</td></tr>
         <tr><td>v2 chaos: worker kill, injection, revocation</td><td colspan="2">recovery 0.72 ms median, state loss 0, injection uptake 0 of 10, post-revocation successes 0 of 5</td></tr>
         <tr><td>red team (v3)</td><td colspan="2">6 attacks attempted, 0 succeeded</td></tr>
-        <tr><td>invariant prover (v3)</td><td colspan="2">2,000 seeded scenarios, 0 violations</td></tr></table>
+        <tr><td>invariant prover (v3)</td><td colspan="2">2,000 seeded scenarios, 0 violations</td></tr>
+        <tr><td>scale chaos (v7): 3 of 10 nodes SIGKILLed mid-goal, 300-task goal</td><td>detection 485.3 ms, 176 actors re-placed, state loss 0, goal 300 of 300, recovery wall 16,197.1 ms</td><td>detection 787.1 ms, 176 actors re-placed, state loss 0, goal 300 of 300, recovery wall 16,418.3 ms</td></tr>
+        <tr><td>red team under live ops (v7)</td><td colspan="2">6 attacks during a 300-task goal on the 10-node cluster, 0 succeeded, goal completed 300 of 300 (halt attack sequenced after the goal, disclosed in the output)</td></tr>
+        <tr><td>scale snapshots (v7)</td><td colspan="2">100,000 actors suspend and resume, 0 resume errors, full cycle 7.36 s, in 4 waves of 25,000 (this sandbox caps live files per process tree at 64,182, measured; peak live store 25,000 files, 955,769 bytes)</td></tr></table>
       </details>
     </div>
 
     <div class="chart" data-chart>
       <h3>Audit progression, with the Jev verdict beside it</h3>
       <p class="chart-note">Each version’s checks were defined before its audit and re-verified in every later run. The score is about the defined benchmark only.</p>
-      <div class="bars" role="img" aria-label="Bar chart of audit scores by version: v1 100 of 100, v2 120 of 120, v3 140 of 140, v4 160 of 160, v5 180 of 180, v6 190 of 190. Jev readiness stayed at about 1 of 3 in every round.">
-        <div class="bar-row"><span class="bar-label">v1 audit</span><div class="bar-track"><div class="bar-fill" style="width:52.6%"></div></div><span class="bar-value">100/100</span></div>
-        <div class="bar-row"><span class="bar-label">v2 audit</span><div class="bar-track"><div class="bar-fill" style="width:63.2%"></div></div><span class="bar-value">120/120</span></div>
-        <div class="bar-row"><span class="bar-label">v3 audit</span><div class="bar-track"><div class="bar-fill" style="width:73.7%"></div></div><span class="bar-value">140/140</span></div>
-        <div class="bar-row"><span class="bar-label">v4 audit</span><div class="bar-track"><div class="bar-fill" style="width:84.2%"></div></div><span class="bar-value">160/160</span></div>
-        <div class="bar-row"><span class="bar-label">v5 audit</span><div class="bar-track"><div class="bar-fill" style="width:94.7%"></div></div><span class="bar-value">180/180</span></div>
-        <div class="bar-row"><span class="bar-label">v6 audit</span><div class="bar-track"><div class="bar-fill red" style="width:100%"></div></div><span class="bar-value">190/190</span></div>
+      <div class="bars" role="img" aria-label="Bar chart of audit scores by version: v1 100 of 100, v2 120 of 120, v3 140 of 140, v4 160 of 160, v5 180 of 180, v6 200 of 200, v7 220 of 220. Jev readiness stayed at about 1 of 3 in every round.">
+        <div class="bar-row"><span class="bar-label">v1 audit</span><div class="bar-track"><div class="bar-fill" style="width:45.5%"></div></div><span class="bar-value">100/100</span></div>
+        <div class="bar-row"><span class="bar-label">v2 audit</span><div class="bar-track"><div class="bar-fill" style="width:54.5%"></div></div><span class="bar-value">120/120</span></div>
+        <div class="bar-row"><span class="bar-label">v3 audit</span><div class="bar-track"><div class="bar-fill" style="width:63.6%"></div></div><span class="bar-value">140/140</span></div>
+        <div class="bar-row"><span class="bar-label">v4 audit</span><div class="bar-track"><div class="bar-fill" style="width:72.7%"></div></div><span class="bar-value">160/160</span></div>
+        <div class="bar-row"><span class="bar-label">v5 audit</span><div class="bar-track"><div class="bar-fill" style="width:81.8%"></div></div><span class="bar-value">180/180</span></div>
+        <div class="bar-row"><span class="bar-label">v6 audit</span><div class="bar-track"><div class="bar-fill" style="width:90.9%"></div></div><span class="bar-value">200/200</span></div>
+        <div class="bar-row"><span class="bar-label">v7 audit</span><div class="bar-track"><div class="bar-fill red" style="width:100%"></div></div><span class="bar-value">220/220</span></div>
       </div>
+      <p class="chart-note">Correction, recorded in the v7 round: the v6 documents printed the v6 combined score as 190/190, but its own components (v1 100 plus five extensions of 20) sum to 200. The chart shows the corrected 200/200; the correction is recorded in AUDIT.md and BENCHMARK.md, not silently edited into the v6 text.</p>
       <div class="verdict">
-        <p class="big">190/190 on the benchmark. 1.02 of 3 on readiness.</p>
-        <p>Jev (jev-1.13.0) graded v6 readiness as a solid reference implementation, not a production system (1.02 of 3, confidence 0.98; re-scored 1.00 of 3 at confidence 1.00). Anyone quoting the 190/190 without this verdict is misquoting it.</p>
+        <p class="big">220/220 on the benchmark. 1.11 of 3 on readiness.</p>
+        <p>Jev (jev-1.13.0) graded v7 readiness as a solid reference implementation, not a production system (1.11 of 3, confidence 0.89, the highest first-call readiness in seven rounds; re-scored 1.00 of 3 at confidence 0.99). Anyone quoting the 220/220 without this verdict is misquoting it.</p>
       </div>
     </div>
 
     <div class="chart" data-chart>
-      <h3>The Jev panel, v6</h3>
-      <p class="chart-note">Typed judgments from Jev, TypeSafe’s System One model, over the v6 claims. Bands: Act at 0.85 and above, Review from 0.60 to 0.85, Escalate below 0.60.</p>
-      <div class="bars" role="img" aria-label="Bar chart of Jev v6 scores: spire claim 0.97, raft claim 0.96, tests claim 0.95, score scope 0.92 after re-evaluation, overclaim risk 0.74 after mitigation, readiness 1.02 of 3.">
-        <div class="bar-row"><span class="bar-label">claim: SPIRE issuance</span><div class="bar-track"><div class="bar-fill" style="width:97%"></div></div><span class="bar-value">0.97, Act</span></div>
-        <div class="bar-row"><span class="bar-label">claim: Raft control plane</span><div class="bar-track"><div class="bar-fill" style="width:96%"></div></div><span class="bar-value">0.96, Act</span></div>
-        <div class="bar-row"><span class="bar-label">claim: tests</span><div class="bar-track"><div class="bar-fill" style="width:95%"></div></div><span class="bar-value">0.95, Act</span></div>
-        <div class="bar-row"><span class="bar-label">claim: score scope</span><div class="bar-track"><div class="bar-fill" style="width:92%"></div></div><span class="bar-value">0.92, Act</span></div>
-        <div class="bar-row"><span class="bar-label">overclaim risk, after mitigation</span><div class="bar-track"><div class="bar-fill red" style="width:74%"></div></div><span class="bar-value">0.74, Review</span></div>
-        <div class="bar-row"><span class="bar-label">readiness, of 3</span><div class="bar-track"><div class="bar-fill red" style="width:34%"></div></div><span class="bar-value">1.02 of 3</span></div>
+      <h3>The Jev panel, v7</h3>
+      <p class="chart-note">Typed judgments from Jev, TypeSafe’s System One model, over the v7 claims. Bands: Act at 0.85 and above, Review from 0.60 to 0.85, Escalate below 0.60.</p>
+      <div class="bars" role="img" aria-label="Bar chart of Jev v7 scores: red team claim 0.97, scale claim 0.96, mTLS claim 0.95, tests claim 0.93, score scope 0.91 after re-evaluation, overclaim risk 0.52 after mitigation, readiness 1.11 of 3.">
+        <div class="bar-row"><span class="bar-label">claim: red team under live ops</span><div class="bar-track"><div class="bar-fill" style="width:97%"></div></div><span class="bar-value">0.97, Act</span></div>
+        <div class="bar-row"><span class="bar-label">claim: scale evidence</span><div class="bar-track"><div class="bar-fill" style="width:96%"></div></div><span class="bar-value">0.96, Act</span></div>
+        <div class="bar-row"><span class="bar-label">claim: mTLS transport</span><div class="bar-track"><div class="bar-fill" style="width:95%"></div></div><span class="bar-value">0.95, Act</span></div>
+        <div class="bar-row"><span class="bar-label">claim: tests</span><div class="bar-track"><div class="bar-fill" style="width:93%"></div></div><span class="bar-value">0.93, Act</span></div>
+        <div class="bar-row"><span class="bar-label">claim: score scope</span><div class="bar-track"><div class="bar-fill" style="width:91%"></div></div><span class="bar-value">0.91, Act</span></div>
+        <div class="bar-row"><span class="bar-label">overclaim risk, after mitigation</span><div class="bar-track"><div class="bar-fill red" style="width:52%"></div></div><span class="bar-value">0.52, Review</span></div>
+        <div class="bar-row"><span class="bar-label">readiness, of 3</span><div class="bar-track"><div class="bar-fill red" style="width:37%"></div></div><span class="bar-value">1.11 of 3</span></div>
       </div>
-      <p class="chart-note">Biggest gap, named by Jev for v6: scale-and-ops, meaning multi-host and at-scale evidence (probability 0.62, choice confidence 0.49), with deployment hardening second (0.38). Overclaim risk was 0.87 on the first call and fell to 0.74 after the mitigated wording was placed beside the score. It is shown, not hidden.</p>
+      <p class="chart-note">Biggest gap, named by Jev for v7: deployment hardening (microVM, WORM, a cross-organisation standard), probability 0.65 after re-evaluation, with scale-and-ops (multi-host evidence) the close second. The two were effectively tied on the first call (0.50 and 0.49). Overclaim risk was 0.75 on the first call and fell to 0.52 after the mitigated wording was placed beside the score, the lowest recorded for this project. It is shown, not hidden.</p>
     </div>
   </div>
 </section>
@@ -369,6 +375,7 @@
       <button class="tab-btn" type="button" role="tab" id="tab-v4" aria-controls="panel-v4" aria-selected="false" data-tab="v4">v4</button>
       <button class="tab-btn" type="button" role="tab" id="tab-v5" aria-controls="panel-v5" aria-selected="false" data-tab="v5">v5</button>
       <button class="tab-btn" type="button" role="tab" id="tab-v6" aria-controls="panel-v6" aria-selected="false" data-tab="v6">v6</button>
+      <button class="tab-btn" type="button" role="tab" id="tab-v7" aria-controls="panel-v7" aria-selected="false" data-tab="v7">v7</button>
     </div>
 
     <article class="version-panel" role="tabpanel" id="panel-v1" aria-labelledby="tab-v1" data-panel="v1">
@@ -405,7 +412,13 @@
       <h3>v6: replicated control plane, a real issuer</h3>
       <p class="headline-result">leader killed mid-goal: election 552.5 ms, committed placements lost 0</p>
       <p>A 3-replica Raft-style control plane commits placements, halts, and key rotations before the coordinator proceeds. A real SPIRE server and agent (v1.16.0, SHA256 verified) issued an X.509 SVID, and the repo’s own ASN.1 code parses the SPIFFE ID from the certificate. The trace gained tamper-evident segment sealing, labelled as sealing, not WORM.</p>
-      <p class="muted">135 tests, coverage 96% (2,810 of 2,934). Audit 190/190. Jev readiness 1.02 of 3, biggest gap now scale-and-ops. Scope: the replica set shares one host and one disk.</p>
+      <p class="muted">135 tests, coverage 96% (2,810 of 2,934). Audit 200/200 (the v6 documents printed 190/190; its components sum to 200, corrected in the v7 round). Jev readiness 1.02 of 3, biggest gap now scale-and-ops. Scope: the replica set shares one host and one disk.</p>
+    </article>
+    <article class="version-panel" role="tabpanel" id="panel-v7" aria-labelledby="tab-v7" data-panel="v7">
+      <h3>v7: mTLS transport, scale evidence, red team under live ops</h3>
+      <p class="headline-result">mTLS with real SVIDs: intruder refused, 0 work done. Scale: 100,000 actors cycled, 0 errors; 3 nodes killed mid-goal, state loss 0</p>
+      <p>Nodes and the coordinator fetch X.509 SVIDs from the real SPIRE agent and serve and consume the cluster API over mutually authenticated TLS, with the peer SPIFFE ID verified against an allowlist on both sides, per call. A validly issued certificate with an unexpected SPIFFE ID is refused with the ID named; no-certificate, foreign-CA, and plain-HTTP connections fail. Rotation is re-fetch plus listener restart, labelled exactly that, with zero task loss. Scale evidence: 100,000 actors through suspend and resume (4 disclosed waves of 25,000; this sandbox caps live files per process tree at 64,182, measured), and a 300-task goal on a 10-node cluster surviving a 3-node SIGKILL, two runs, state loss 0. The six-attack red-team battery ran during a live goal: 0 succeeded, goal completed. The multi-kill shape found and fixed a real coordinator placement bug, recorded in AUDIT.md. Key custody is single-host here and is disclosed as such; the shared-secret mode remains, labelled the weaker mode.</p>
+      <p class="muted">150 tests, coverage 96% (5,018 of 5,206). Audit 220/220. Jev readiness 1.11 of 3, re-scored 1.00; biggest gap deployment hardening, multi-host evidence the close second. Scope: one host, localhost processes, shared disk and kernel. Not multi-host.</p>
     </article>
   </div>
 </section>
@@ -420,6 +433,7 @@
     <div class="cmd-list">
       <div class="cmd"><code>python3 demo.py</code><button class="btn small ghost copy-btn" type="button" data-copy="python3 demo.py">Copy</button></div>
       <div class="cmd"><code>python3 demo6.py</code><button class="btn small ghost copy-btn" type="button" data-copy="python3 demo6.py">Copy</button></div>
+      <div class="cmd"><code>python3 demo7.py</code><button class="btn small ghost copy-btn" type="button" data-copy="python3 demo7.py">Copy</button></div>
       <div class="cmd"><code>python3 -m pytest tests/ -q</code><button class="btn small ghost copy-btn" type="button" data-copy="python3 -m pytest tests/ -q">Copy</button></div>
     </div>
     <p class="copy-note" id="copyNote" aria-live="polite"></p>
@@ -442,8 +456,8 @@
     <div class="limit-list">
       <div class="limit"><h3>MicroVM isolation</h3><span class="status">host-blocked on this VM</span><p>/dev/kvm does not exist on this VM and the CPU exposes zero vmx or svm flags. The official Firecracker v1.14.1 binary, verified against the release SHA256SUMS, prints its version and can do no more without KVM. No boot was attempted or claimed. v4 ships OS-process isolation and labels it exactly that.</p></div>
       <div class="limit"><h3>WORM trace storage</h3><span class="status">open</span><p>v6 seals trace segments so edits are detected and located. Sealing is tamper-evident, not write-once. True WORM needs object-lock storage, which this project does not have.</p></div>
-      <div class="limit"><h3>mTLS between nodes</h3><span class="status">not shipped</span><p>Cluster nodes share one cluster secret on localhost. The production form is SPIFFE SVIDs with mTLS; v6 proves real SVID issuance, and the transport upgrade is not shipped.</p></div>
-      <div class="limit"><h3>Multi-host evidence</h3><span class="status">the named frontier</span><p>Every cluster result here is one machine over localhost. Jev names scale-and-ops, multi-host and at-scale evidence, as the biggest remaining gap. A second host is the unblock.</p></div>
+      <div class="limit"><h3>mTLS between nodes</h3><span class="status">shipped in v7, single-host scope</span><p>The cluster API runs over mutually authenticated TLS with real SPIRE SVIDs, allowlist-verified on both sides; an unexpected SPIFFE ID is refused and does no work. The honest limit that remains: on one host the coordinator fetches every workload’s key material through the one local agent, so key custody is single-host. Production separates custody per host. The shared-secret mode remains available and is labelled the weaker mode.</p></div>
+      <div class="limit"><h3>Multi-host evidence</h3><span class="status">the named frontier</span><p>Every cluster result here is one machine over localhost, including the v7 scale runs (100,000 actors cycled; a 10-node cluster surviving a 3-node kill). Single-host scale evidence now exists; multi-host evidence does not. Jev v7 names deployment hardening the biggest gap, with multi-host scale-and-ops the close second. A second host is the unblock.</p></div>
       <div class="limit"><h3>Cross-organisation trust</h3><span class="status">no settled standard</span><p>v3 implements a reference shape: handshake, attenuated foreign tokens, home-side verification. A settled standard between real organisations still does not exist.</p></div>
       <div class="limit"><h3>Consent and intent</h3><span class="status">research problems</span><p>Budgets and expiry bound the risk of week-long runs; they do not answer what a human can meaningfully review at 1,000 agents. And persistence vs malice is undecidable from logs alone: the classifier encodes one defensible policy, not the general answer.</p></div>
     </div>

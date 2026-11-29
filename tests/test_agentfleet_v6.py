@@ -191,8 +191,18 @@ def test_spiffe_parser_rejects_garbage():
          and os.environ.get("AGENTFLEET_SPIRE_AGENT_BIN")),
     reason="live SPIRE agent not configured in this environment")
 def test_spiffe_live_fetch_from_running_agent():
-    record = fetch_svid(os.environ["AGENTFLEET_SPIRE_AGENT_SOCK"],
-                        os.environ["AGENTFLEET_SPIRE_AGENT_BIN"])
+    # v7 note (2026-11-29): the v6 run's agent served exactly one
+    # workload SVID, so "the first SVID served" was node-1. The v7
+    # run's agent serves 12 SVIDs (coordinator, 10 nodes, intruder)
+    # and the first served is arbitrary (it was the intruder's).
+    # The test now fetches the set and picks the expected ID out of
+    # it, which is the assertion the v6 test always meant: the
+    # adapter parses the real node-1 SVID from a live agent.
+    from agentfleet.spiffe import fetch_svid_set, pick_svid
+    records = fetch_svid_set(os.environ["AGENTFLEET_SPIRE_AGENT_SOCK"],
+                             os.environ["AGENTFLEET_SPIRE_AGENT_BIN"],
+                             expect_ids={EXPECTED_SPIFFE_ID})
+    record = pick_svid(records, EXPECTED_SPIFFE_ID)
     assert record["spiffe_id"] == EXPECTED_SPIFFE_ID
 
 # ---- Trace sealing: tamper-evident, not WORM (O8) ----

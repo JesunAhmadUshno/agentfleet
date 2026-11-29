@@ -42,4 +42,4 @@ the record in AUDIT.md, not smoothed over.
 
 Stdlib only. Every claim in the README is backed by a test or a benchmark.
 """
-__version__ = "6.0.0"
+__version__ = "7.0.0"

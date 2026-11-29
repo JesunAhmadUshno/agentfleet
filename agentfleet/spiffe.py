@@ -133,6 +133,82 @@ def svid_node_identity(cert_pem, node_id: str) -> dict:
             "cert_sha256": cert_fingerprint(cert_pem),
             "identity_source": "x509-svid"}
 
+def fetch_svid_set(agent_socket: str, spire_agent_binary: str,
+                   out_dir: str | None = None,
+                   expect_ids: list[str] | None = None,
+                   timeout_s: float = 30.0) -> list[dict]:
+    """Fetch every SVID the agent serves for this workload and parse
+    each one with this module's own parser (v7). The agent serves one
+    SVID per registered entry whose selectors match the caller; on
+    this machine every cluster workload shares the unix uid selector,
+    so one fetch returns the whole set (coordinator, nodes, and any
+    other registered identity), each with its private key file and
+    the shared trust bundle.
+
+    Entry sync inside the agent is asynchronous: entries registered
+    seconds ago may not be served yet. When expect_ids is given,
+    the fetch retries until every expected SPIFFE ID is present or
+    the timeout passes; the returned records state what was actually
+    served, and a missing expected ID is visible by its absence,
+    never invented.
+
+    Honest scope, stated because it matters: the set is fetched by
+    one process on one host, and the private keys land in one
+    directory on that host. Production form is one agent per host
+    serving only that host's workloads. The TLS layer (mtls.py) is
+    where peer identity is actually enforced; possession of the set
+    is a single-host test property, not the production shape."""
+    out_dir = out_dir or tempfile.mkdtemp(prefix="agentfleet-svids-")
+    os.makedirs(out_dir, exist_ok=True)
+    deadline = time.time() + timeout_s
+    while True:
+        proc = subprocess.run(
+            [spire_agent_binary, "api", "fetch", "x509",
+             "-socketPath", agent_socket, "-write", out_dir],
+            capture_output=True, text=True, timeout=30)
+        if proc.returncode != 0:
+            raise RuntimeError(
+                f"SVID set fetch failed: {proc.stdout} {proc.stderr}".strip())
+        records: list[dict] = []
+        n = 0
+        while True:
+            cert_path = os.path.join(out_dir, f"svid.{n}.pem")
+            if not os.path.exists(cert_path):
+                break
+            with open(cert_path, "rb") as f:
+                pem = f.read()
+            try:
+                record = svid_node_identity(pem, node_id="")
+            except ValueError:
+                n += 1
+                continue
+            record["cert_path"] = cert_path
+            key_path = os.path.join(out_dir, f"svid.{n}.key")
+            record["key_path"] = key_path if os.path.exists(key_path) else None
+            record["fetched_at"] = time.time()
+            records.append(record)
+            n += 1
+        bundle_path = os.path.join(out_dir, "bundle.0.pem")
+        for record in records:
+            record["bundle_path"] = bundle_path if os.path.exists(bundle_path) else None
+        if expect_ids:
+            have = {r["spiffe_id"] for r in records}
+            if set(expect_ids) <= have or time.time() >= deadline:
+                return records
+            time.sleep(1.0)
+            continue
+        return records
+
+def pick_svid(records: list[dict], spiffe_id: str) -> dict:
+    """Select one identity's record from a fetched set. Raises
+    KeyError naming the IDs that were served when the wanted ID is
+    not among them."""
+    for record in records:
+        if record["spiffe_id"] == spiffe_id:
+            return record
+    raise KeyError(f"no SVID served for {spiffe_id}; served: "
+                   f"{sorted(r['spiffe_id'] for r in records)}")
+
 def fetch_svid(agent_socket: str, spire_agent_binary: str,
                out_dir: str | None = None) -> dict:
     """Fetch a live SVID from a running SPIRE agent via its CLI and

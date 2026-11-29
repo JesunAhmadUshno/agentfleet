@@ -337,6 +337,47 @@ failed are reported as failed with evidence; the production
 mapping closes an item only on working evidence; no claim of
 multi-host, WORM, or production appears anywhere the score does.
 
+## P. v7 mTLS transport and scale extension (20 points, 10 checks, defined 2026-11-29 before the v7 audit run)
+
+P1 mTLS handshake: with SPIRE running, the coordinator and a node
+complete a mutual TLS handshake with real SVIDs; the node runs a
+task for the coordinator; the SPIFFE IDs each side saw are the
+IDs in the fetched certificates, tested live and, for the
+mechanics, with a test CA. P2 Unexpected identity refused: a
+validly issued certificate carrying a SPIFFE ID outside the
+node's allowlist is refused after the handshake, the presented ID
+is named in the refusal, and the refused call does no work,
+tested. P3 Handshake failures: a connection with no certificate,
+a certificate from a foreign CA, and a plain-HTTP connection to
+an mTLS listener all fail before any route is served, tested.
+P4 Coordinator peer verification: the coordinator checks, per
+call, that the node's presented SPIFFE ID is exactly the node it
+meant to call, and refuses a node presenting a different node's
+ID before sending the request, tested. P5 Rotation, labelled
+exactly: a node re-fetches its SVID and rebinds its listener on
+the new material with zero task loss and actor state intact
+(re-fetch plus listener restart; no hot socket swap is claimed),
+tested live. P6 Scale, snapshots: benchmarks/scale.py part A runs
+100,000 actors through suspend and resume against the disk store
+and reports wall time, resume errors, and store size as measured
+(peak live store, with the sandbox live-file cap and the wave
+structure disclosed, per the benchmark's docstring). P7 Scale, cluster chaos: benchmarks/scale.py part B
+runs a 300-task goal on a 10-node cluster, SIGKILLs 3 nodes
+mid-goal, and reports detection, re-placement, checkpointed state
+loss, and goal completion, for two full runs, both printed (or
+one run, labelled one run). P8 Red team under live ops:
+benchmarks/redteam_live.py executes the six v3 battery attacks
+during a goal on the 10-node cluster and reports per-attack
+results and goal completion, with the halt attack's sequencing
+disclosed. P9 demo7.py runs end to end in mTLS mode when SPIRE
+is available, and announces its shared-secret fallback in its
+output when it is not. P10 Honest scope: the production mapping
+closes mTLS only on working evidence; the shared-secret mode is
+labelled the weaker mode wherever both are mentioned; no claim
+of multi-host, WORM, or microVM progress appears anywhere the
+score does; all cluster processes are stopped at the end of the
+audit and the final state is verified with pgrep.
+
 ## v6 audit result, 2026-11-29
 
 Deductions found during the v6 build and fixed or recorded
@@ -362,3 +403,38 @@ README and AUDIT.md. MicroVM scores on the honesty of its
 host-block record (O7): the capability did not run here and is
 not claimed. Jev v6 grading, including the first change of the
 top gap in six rounds: see AUDIT.md.
+
+## v7 audit result, 2026-11-29
+
+Deductions found during the v7 build and fixed or recorded
+before scoring: a real multi-kill coordinator bug (placement
+aimed at a dead-but-unmarked node and let the transport error
+escape, stranding re-placement when 3 nodes die at once; the
+first scale part B run crashed on it; fixed with placement
+retries across nodes, a drain pass for every dead node's actors,
+and a regression test); run_goal's acceptance flag keys results
+by actor, so a goal repeating actors under-reports acceptance
+(300 of 300 tasks completed, flag False, in the first
+redteam_live run; the v7 benchmarks use unique-actor goals and
+cross-check the task counters, and the quirk is recorded rather
+than silently patched over); the sandbox refuses file creation
+past 64,182 live files per process tree (measured three times;
+deletion frees the budget, also measured), so scale part A runs
+in 4 disclosed waves of 25,000; the first redteam_live run
+stalled under a concurrently running benchmark on this 1.5-CPU
+VM and was re-run alone; one v6 live test assumed a single-SVID
+SPIRE agent and was updated to pick the expected ID from the
+fetched set (the v7 agent serves 12 SVIDs); an arithmetic
+correction: the v6 grade line reads 190/190 but its own
+components (v1 100 plus five extensions of 20) sum to 200, so
+the combined through v6 on the v6 evidence as recorded is
+200/200, corrected here rather than silently edited in the v6
+sections. Final: all 10 P checks pass on run evidence, and the
+v1 50, v2 10, v3 10, v4 10, v5 10, and v6 10 checks were
+re-verified in the same run (150 tests total, all passing with
+SPIRE live). Combined score: 220/220 against this benchmark as
+extended, scope as stated in H3, I5, and the v7 sections of the
+README and AUDIT.md. mTLS closes on the working evidence in the
+v7 audit round; microVM, WORM, the cross-organisation standard,
+and multi-host evidence stay open and unclaimed. Jev v7
+grading: see AUDIT.md.
