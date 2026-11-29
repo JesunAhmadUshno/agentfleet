@@ -12,7 +12,11 @@ v2 adds the autonomy layer on top: an autonomous supervisor (heartbeat
 crash recovery, autoscaling, protective halt), a policy gate in front of
 every privileged action, a goal orchestrator (task DAGs with evaluator
 loops), and a verification quorum with halt-for-review escalation.
+v3 adds reputation-weighted routing with a task market, a predictive
+supervisor that pre-warms ahead of spikes, cross-fleet federation with
+attenuated tokens and home-side verification, deterministic trace
+replay, an invariant prover, and a red-team battery.
 
 Stdlib only. Every claim in the README is backed by a test or a benchmark.
 """
-__version__ = "2.0.0"
+__version__ = "3.0.0"

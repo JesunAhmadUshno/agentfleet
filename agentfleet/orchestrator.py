@@ -42,6 +42,9 @@ class Task:
     description: str = ""
     depends_on: tuple = ()
     required_scope: str = "read"
+    skill: str = "general"           # v3: reputation is tracked per skill
+    criticality: float = 0.5         # v3: at or above 0.7 a task is critical
+    max_cost: float | None = None    # v3: market bids above this cannot win
 
 @dataclass
 class TaskResult:
@@ -56,7 +59,8 @@ class Orchestrator:
     def __init__(self, authority: IdentityAuthority, token: Token,
                  policy: PolicyGate | None = None, memory: SharedMemory | None = None,
                  quorum: Quorum | None = None, evaluator=None,
-                 max_retries: int = 2, agent_pool: int = 3):
+                 max_retries: int = 2, agent_pool: int = 3,
+                 reputation=None, market=None, bidders=None):
         self.authority = authority
         self.token = token
         self.policy = policy
@@ -66,6 +70,44 @@ class Orchestrator:
         self.max_retries = max_retries
         self.agent_pool = [f"agent-{i}" for i in range(max(1, agent_pool))]
         self.halted_for_review = False
+        # v3: reputation-weighted routing and market allocation. Both
+        # are opt-in; with neither wired, v2 rotation behaviour is kept.
+        self.reputation = reputation
+        self.market = market
+        self.bidders = bidders or {}
+
+    def _pick_agent(self, task: Task, tried: list, attempt: int) -> tuple[str, str]:
+        """Choose the agent for one attempt. Market decides the first
+        attempt when wired (auction over the pool); reputation decides
+        whenever it is wired and the market is not; retries always
+        exclude agents already tried on this task."""
+        if attempt == 0 and self.market is not None:
+            from .market import Bid
+            bids = []
+            for agent in self.agent_pool:
+                fn = self.bidders.get(agent)
+                if fn is None:
+                    continue
+                b = fn(agent, task)
+                bids.append(b if isinstance(b, Bid) else Bid(agent, float(b[0]), float(b[1])))
+            alloc = self.market.auction(task.task_id, bids, max_cost=task.max_cost,
+                                        skill=task.skill)
+            if alloc.winner is None:
+                return None, f"market: {alloc.reason}"
+            return alloc.winner, f"market allocation: {alloc.reason}"
+        if self.reputation is not None:
+            agent, why = self.reputation.choose(self.agent_pool, skill=task.skill,
+                                                criticality=task.criticality,
+                                                exclude=tried)
+            return agent, f"reputation routing: {why}"
+        agent = self.agent_pool[(attempt + len(tried)) % len(self.agent_pool)]
+        if agent in tried and len(tried) < len(self.agent_pool):
+            agent = next(a for a in self.agent_pool if a not in tried)
+        return agent, "rotation (no reputation or market wired)"
+
+    def _record(self, agent: str, outcome: str, skill: str) -> None:
+        if self.reputation is not None:
+            self.reputation.record(agent, outcome, skill)
 
     def _context(self) -> dict:
         if self.memory is None:
@@ -119,10 +161,10 @@ class Orchestrator:
             inputs = {d: results[d].output for d in task.depends_on}
             res = TaskResult(task.task_id, "failed")
             for attempt in range(self.max_retries + 1):
-                agent = self.agent_pool[(attempt + len(res.agents)) % len(self.agent_pool)]
-                if agent in res.agents:
-                    agent = next(a for a in self.agent_pool if a not in res.agents) \
-                        if len(res.agents) < len(self.agent_pool) else agent
+                agent, route_why = self._pick_agent(task, res.agents, attempt)
+                if agent is None:
+                    res.status, res.reason = "denied", route_why
+                    break
                 res.agents.append(agent)
                 res.attempts += 1
                 ctx = {"goal": goal, "task": task, "agent": agent, "attempt": attempt,
@@ -131,16 +173,21 @@ class Orchestrator:
                 try:
                     output = task.fn(ctx)
                 except Exception as e:
+                    self._record(agent, "raised", task.skill)
                     res.reason = f"task raised on {agent}: {e}"
                     continue
                 verdict, why = self._evaluate(output)
                 if verdict == "accept":
-                    res.status, res.output, res.reason = "accepted", output, why
+                    self._record(agent, "accepted", task.skill)
+                    res.status, res.output = "accepted", output
+                    res.reason = f"{why} | {route_why}"
                     break
                 if verdict == "escalate":
+                    self._record(agent, "escalated", task.skill)
                     res.status, res.reason = "escalated", why
                     self.halted_for_review = True
                     break
+                self._record(agent, "rejected", task.skill)
                 res.reason = f"rejected by evaluation on {agent}: {why}"
             results[task.task_id] = res
         accepted = [t for t, r in results.items() if r.status == "accepted"]

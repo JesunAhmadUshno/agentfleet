@@ -112,3 +112,49 @@ run evidence, and the v1 50 checks were re-verified in the same run
 (45 tests total, all passing). Combined score: 120/120 against this
 benchmark as extended, scope as stated in H3, I5, and the v2 sections
 of the README and AUDIT.md. Jev v2 grading: see AUDIT.md.
+
+## L. v3 learning, market, federation extension (20 points, 10 checks, defined 2026-11-29 before the v3 audit run)
+
+L1 Reputation records evaluator and quorum outcomes per agent and
+per skill; the score moves with recorded outcomes, tested. L2
+Reputation routing: proven agents receive critical tasks first, new
+agents start on low-criticality work, and routing demonstrably
+changes after recorded failures, tested. L3 Reputation persists in
+actor state through the checkpoint and snapshot path, tested. L4
+Task market: best value wins, the winner's budget debits at
+allocation, a broke or over-budget agent cannot win, task max cost
+is enforced, tested. L5 Predictive supervisor: the period predictor
+pre-warms the pool ahead of a predicted spike, pre-warm events are
+traced, and bench3 reports prediction hit rate plus workers ready at
+spike arrival with prediction on and off on the same scenario. L6
+Federation token is attenuated across the border (scope subset,
+expiry no later, actor and subject preserved), tested. L7 The
+foreign gate denies over-scope requests, and foreign results stay
+tainted until home quorum verification accepts them, tested. L8
+Trace replay reconstructs state equal to live state at an index, is
+deterministic, and fails at the exact tamper point on a tampered
+trace, tested. L9 Invariant prover runs 2,000 seeded scenarios over
+the five core invariants and reports violations per invariant. L10
+Red-team battery runs the six named attacks against a live fleet and
+reports successes per attack.
+
+## v3 audit result, 2026-11-29
+
+Deductions found during the v3 build and fixed before scoring: the
+reputation persistence test failed twice on first run (a sync into
+actor state does not survive a resume by itself, because resume
+loads the snapshot; the checkpoint is the persistence path, and the
+test now follows the real flow: resume, sync, checkpoint, suspend,
+resume), a federation test payload flaw (the string "unverified"
+contains the substring "verified", so the home quorum's test
+verifiers accepted a result meant to be rejected; payload fixed, the
+flaw was in the test, not the mechanism), and package coverage
+opening at a borderline 95 percent (1,161 of 1,226 statements),
+raised to 97 percent (1,188 of 1,226) with branch tests for the new
+modules. Final: all 10 L checks pass on run evidence, and the v1 50
+checks and v2 10 checks were re-verified in the same run (68 tests
+total, all passing). Combined score: 140/140 against this benchmark
+as extended, scope as stated in H3, I5, and the v3 sections of the
+README and AUDIT.md. Jev v3 grading, including two scores below the
+Act band and one re-evaluation score in the Escalate band, recorded
+in full: see AUDIT.md.

@@ -78,8 +78,38 @@ scoring functions is a floor for coordination cost, not a model-inference cost. 
 readiness as a solid reference implementation, not a production system (1.01 of 3), and named deployment
 hardening as the biggest gap. That verdict ships beside every score on this page.</p>
 
+<h2>v3.0: the fleet learns, prices, predicts, and federates (2026-11-29)</h2>
+<p>v3 makes the fleet adaptive: <strong>reputation-weighted routing</strong> (outcomes recorded per agent
+and skill; proven agents get critical tasks, repeated failure routes work away), a <strong>task market</strong>
+(agents bid cost and confidence inside their consent budget; a broke agent cannot win work), a
+<strong>predictive supervisor</strong> (a period-matching predictor pre-warms workers ahead of a spike),
+<strong>federation</strong> (a second fleet gets a further-attenuated token, and its results stay tainted
+until home quorum verification accepts them), <strong>trace replay</strong> (fleet state rebuilt at any
+event index; tampering fails at the exact point), an <strong>invariant prover</strong>, and a built-in
+<strong>red-team battery</strong>.</p>
+<table>
+<tr><th>v3 metric</th><th>Value</th><th>Calculation</th></tr>
+<tr><td>Tests</td><td>68 passed, 0 failed</td><td>19 v1 + 26 v2 + 23 v3, pytest</td></tr>
+<tr><td>Line coverage</td><td>97%</td><td>1,188 of 1,226 package statements covered</td></tr>
+<tr><td>Prediction hit rate</td><td>0.909</td><td>repeating [2, 2, 2, 14] demand pattern, predictions scored per tick</td></tr>
+<tr><td>Workers ready at spike</td><td>7 with prediction on, 1 off</td><td>pool size before the spike tick, same scenario both ways, median of 5</td></tr>
+<tr><td>Spike tick latency</td><td>0.164 ms on, 0.157 ms off</td><td>essentially unchanged: the measured benefit is readiness, not latency</td></tr>
+<tr><td>Federation round trip</td><td>0.0370 ms per subtask</td><td>handshake + foreign gate + execution + home quorum verify, 200 per run, median of 5</td></tr>
+<tr><td>Trace replay</td><td>114,049 records/s</td><td>301-record hash-chained trace folded back into fleet state, median of 5</td></tr>
+<tr><td>Invariant prover</td><td>0 violations</td><td>2,000 seeded scenarios across five invariants</td></tr>
+<tr><td>Red-team battery</td><td>0 of 6 attacks succeeded</td><td>injection, scope escalation, overspend, tampering, resurrection, foreign token abuse</td></tr>
+<tr><td>Audit grade</td><td>140/140</td><td>v1 100 and v2 20 re-verified + 20 v3 checks (category L), defined before the audit</td></tr>
+</table>
+<p><strong>Honest scope, unchanged:</strong> the predictor is a period matcher over tick counts, not a
+learned forecasting model. The federation anchor is a shared HMAC secret standing in for a cross-signed
+federation CA; real cross-organisation trust has no settled standard. The prover is seeded property
+exploration, not a formal proof. Jev (jev-1.13.0) graded readiness as a solid reference implementation,
+not a production system (1.03 of 3), named deployment hardening as the biggest gap, and on re-evaluation
+scored the score-scope claim 0.57 (Escalate band), which stands on the record beside the grade. That
+verdict ships beside every score on this page.</p>
+
 <h2>Run it</h2>
-<p><code>python3 demo.py</code> &nbsp; <code>python3 demo2.py</code> &nbsp; <code>python3 -m pytest tests/ -q</code> &nbsp; <code>python3 benchmarks/bench.py</code> &nbsp; <code>python3 benchmarks/bench2.py</code> &nbsp; <code>python3 benchmarks/chaos.py</code><br>
+<p><code>python3 demo.py</code> &nbsp; <code>python3 demo2.py</code> &nbsp; <code>python3 demo3.py</code> &nbsp; <code>python3 -m pytest tests/ -q</code> &nbsp; <code>python3 benchmarks/bench.py</code> &nbsp; <code>python3 benchmarks/bench2.py</code> &nbsp; <code>python3 benchmarks/bench3.py</code> &nbsp; <code>python3 benchmarks/chaos.py</code> &nbsp; <code>python3 benchmarks/prove.py</code> &nbsp; <code>python3 benchmarks/redteam.py</code><br>
 Stdlib only. No install, no network, no keys.</p>
 <p>Code: <a href="https://github.com/JesunAhmadUshno/agentfleet">github.com/JesunAhmadUshno/agentfleet</a></p>
 

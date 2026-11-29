@@ -32,12 +32,41 @@ from dataclasses import dataclass, field
 from .scheduler import Scheduler, ActorState
 from .observability import TraceStore, Span, KillSwitch, classify
 
+class LoadPredictor:
+    """v3: a deliberately simple, explainable load predictor.
+
+    It looks for a repeating period in the demand history: the
+    smallest period p (2 to 8 ticks) whose last two demands match the
+    demands one period earlier predicts that the next demand is the
+    one that followed that window last cycle. With no period found it
+    falls back to the maximum of the last three demands, which is
+    conservative in the safe direction (pre-warm too much, never too
+    little). It is a pattern matcher over tick counts, not a learned
+    model, and the benchmark reports its hit rate as measured: a
+    prediction counts as a hit when the predicted demand covers the
+    actual demand that arrived (the spike was pre-warmed for)."""
+    def __init__(self):
+        self.history: list[int] = []
+
+    def observe(self, demand: int) -> None:
+        self.history.append(demand)
+
+    def predict(self) -> int:
+        h = self.history
+        if not h:
+            return 0
+        for p in range(2, 9):
+            if len(h) >= p + 2 and h[-1] == h[-1 - p] and h[-2] == h[-2 - p]:
+                return h[len(h) - p]
+        return max(h[-3:])
+
 @dataclass
 class SupervisorConfig:
     heartbeat_timeout: float = 10.0
     min_workers: int = 1
     max_workers: int = 16
     actors_per_worker: int = 4     # target pressure: pending+running per worker
+    predictive: bool = False       # v3: pre-warm ahead of predicted spikes
 
 class Supervisor:
     def __init__(self, scheduler: Scheduler, traces: TraceStore,
@@ -55,6 +84,28 @@ class Supervisor:
         self.halted = False
         self.restarts = 0
         self.scale_events: list[dict] = []
+        # v3 predictive state
+        self.predictor = LoadPredictor()
+        self.predictions: list[dict] = []
+        self._pending_prediction: int | None = None
+        self.prewarms = 0
+
+    # ---- v3: prediction and pre-warming ----
+    def prediction_hit_rate(self) -> float:
+        if not self.predictions:
+            return 0.0
+        return sum(1 for p in self.predictions if p["hit"]) / len(self.predictions)
+
+    def _prewarm(self, predicted_demand: int) -> dict | None:
+        want = self._desired_workers(predicted_demand)
+        if want <= self.scheduler.max_workers:
+            return None
+        old = self.scheduler.max_workers
+        self.scheduler.max_workers = want
+        self.prewarms += 1
+        ev = {"from": old, "to": want, "predicted_demand": predicted_demand}
+        self._trace("PREWARM", **ev)
+        return ev
 
     # ---- tracing ----
     def _trace(self, event: str, **attrs) -> None:
@@ -169,6 +220,20 @@ class Supervisor:
                       if a.status == ActorState.RUNNING)
         demand = running + len(self._pending)
         actions["scaled"] = self._autoscale(now, demand)
+        # 4b. v3 predictive: score the prediction made last tick against
+        #     the demand that actually arrived, learn this tick's demand,
+        #     and (when enabled) pre-warm the pool for the next tick.
+        if self._pending_prediction is not None:
+            self.predictions.append({"predicted": self._pending_prediction,
+                                     "actual": demand,
+                                     "hit": self._pending_prediction >= demand})
+            self._pending_prediction = None
+        self.predictor.observe(demand)
+        nxt = self.predictor.predict()
+        self._pending_prediction = nxt
+        actions["predicted_next"] = nxt
+        if self.cfg.predictive:
+            actions["prewarmed"] = self._prewarm(nxt)
         # 5. drain the pending queue onto workers
         still_pending = []
         for aid in self._pending:
