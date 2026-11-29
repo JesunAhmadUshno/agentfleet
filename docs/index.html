@@ -1,197 +1,463 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-type="software">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>AgentFleet: Solving the Four Problems Blocking Multiagent Systems</title>
-<meta name="description" content="A tested reference platform solving the four problems Katelyn Lesse (Anthropic) named for multiagent systems: bursty stateful infrastructure, agent identity, isolation, and halting.">
-<style>
-  body { font-family: Georgia, serif; background:#fdfcf8; color:#141310; max-width:860px; margin:0 auto; padding:32px 20px 64px; line-height:1.55; }
-  h1 { font-size:2rem; line-height:1.2; } h2 { margin-top:2.2em; border-bottom:2px solid #c8102e; padding-bottom:4px; }
-  .accent { color:#c8102e; } code { background:#eee; padding:1px 5px; border-radius:3px; font-size:.9em; }
-  table { border-collapse:collapse; width:100%; margin:12px 0; font-size:.95rem; }
-  th, td { border:1px solid #999; padding:6px 9px; text-align:left; } th { background:#141310; color:#fdfcf8; }
-  .card { border:2px solid #141310; padding:14px 18px; margin:16px 0; background:#fff; }
-  .bar { background:#141310; height:16px; } .barwrap { background:#e6e2d5; width:100%; }
-  footer { margin-top:3em; font-size:.85rem; color:#555; }
-</style>
+<meta name="page-type" content="software">
+<meta name="site-kind" content="software">
+<title>AgentFleet: four problems, one fleet, every receipt</title>
+<meta name="description" content="AgentFleet solves the four problems Katelyn Lesse (Anthropic) named for multiagent systems, in tested stdlib Python: stateful bursty infrastructure, agent identity, isolation, and halting. Measured results, audited 190/190, Jev graded.">
+<meta property="og:title" content="AgentFleet">
+<meta property="og:description" content="Thousands of persistent agents only work if engineers solve four problems first. AgentFleet solves each one with an enforceable, tested mechanism, not a guideline.">
+<meta property="og:type" content="website">
+<meta name="theme-color" content="#0B0B0C">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Inter:wght@400;600&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/site.css">
+<script>document.documentElement.classList.add('js');</script>
 </head>
 <body>
-<h1>AgentFleet <span class="accent">/</span> Solving the Four Problems Blocking Multiagent Systems</h1>
-<p>By <strong>Jesun Ahmad Ushno</strong>, AI Engineer, Toronto. Built 2026-11-29 from Katelyn Lesse's essay
-<em>The new set of problems for engineers to solve</em> (Head of Platform Engineering, Anthropic),
-shared by Addy Osmani on LinkedIn.</p>
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-head">
+  <div class="wrap">
+    <a class="wordmark" href="#top">Agent<span>Fleet</span></a>
+    <nav aria-label="Page sections">
+      <ul>
+        <li><a href="#problems">Problems</a></li>
+        <li><a href="#evidence">Evidence</a></li>
+        <li><a href="#versions">Versions</a></li>
+        <li><a href="#run">Run it</a></li>
+        <li><a href="#limits">Limits</a></li>
+      </ul>
+    </nav>
+    <a class="btn small head-cta" href="https://github.com/JesunAhmadUshno/agentfleet">GitHub repo</a>
+  </div>
+</header>
 
-<div class="card">
-<strong>The thesis:</strong> thousands of persistent agents only work if engineers solve four problems first.
-AgentFleet solves each one with an enforceable, tested mechanism, not a guideline.
-</div>
+<main id="main">
+<!-- hero + live simulation -->
+<section class="hero" id="top" aria-labelledby="hero-h">
+  <div class="wrap">
+    <div class="hero-grid">
+      <div>
+        <h1 id="hero-h">Trusted agent fleets, <span>engineered.</span></h1>
+        <p class="lede">AgentFleet solves the four problems blocking persistent multiagent systems, in tested code.</p>
+        <div class="hero-actions">
+          <a class="btn" href="https://github.com/JesunAhmadUshno/agentfleet">Get the code</a>
+          <a class="btn ghost" href="#run">Run the demo</a>
+        </div>
+        <p class="muted" style="font-size:0.95rem">By Jesun Ahmad Ushno, AI Engineer, Toronto. Built 2026-11-29.</p>
+        <div class="hero-stats">
+          <div class="stat"><b>135</b><span>tests passed, 0 failed (v6 suite)</span></div>
+          <div class="stat"><b>190/190</b><span>audit checks, scope in the evidence section</span></div>
+          <div class="stat"><b>96%</b><span>line coverage, 2,810 of 2,934 statements</span></div>
+        </div>
+        <p class="muted" style="font-size:0.9rem; max-width:32rem">Jev (jev-1.13.0) grades AgentFleet a solid reference implementation, not a production system: readiness 1.02 of 3. That verdict sits beside every score on this page.</p>
+      </div>
+      <div class="sim-panel" id="sim">
+        <div class="sim-top">
+          <h2>The fleet, running in your browser</h2>
+        </div>
+        <p class="sim-note">A client-side simulation of the AgentFleet model (scheduler, supervisor, taint enforcement, kill switch). It is not the Python platform, and its counters are the simulation’s own live counts, not platform benchmarks.</p>
+        <canvas id="simCanvas" width="640" height="300" role="img" aria-label="Simulation scene: actors run on a small worker pool, suspend into snapshots, and resume. Use the controls below the scene to spawn, kill, inject, and halt."></canvas>
+        <dl class="sim-counters">
+          <div><dt>actors resident</dt><dd id="cResident">0</dd></div>
+          <div><dt>actors suspended</dt><dd id="cSuspended">0</dd></div>
+          <div><dt>tasks completed</dt><dd id="cTasks">0</dd></div>
+          <div><dt>supervisor restarts</dt><dd id="cRestarts">0</dd></div>
+          <div><dt>trace events</dt><dd id="cTrace">0</dd></div>
+          <div><dt>hash chain head</dt><dd id="cHash">00000000</dd></div>
+        </dl>
+        <div class="sim-controls">
+          <button class="btn small" type="button" id="btnSpawn">Spawn burst</button>
+          <button class="btn small ghost" type="button" id="btnKill">Kill an actor</button>
+          <button class="btn small ghost" type="button" id="btnInject">Inject attack</button>
+          <label class="sim-toggle"><input type="checkbox" id="chkEnforce" checked> taint enforcement</label>
+          <button class="btn small red" type="button" id="btnHalt">Kill switch</button>
+          <button class="btn small ghost" type="button" id="btnRestart" hidden>Restart fleet</button>
+        </div>
+        <p class="sim-banner" id="simBanner" role="status"></p>
+        <ol class="trace-feed" id="traceFeed" aria-live="polite" aria-label="Simulation trace feed"></ol>
+      </div>
+    </div>
+  </div>
+</section>
 
-<h2>The four problems and the mechanisms</h2>
-<table>
-<tr><th>#</th><th>Problem</th><th>Mechanism</th><th>Production form</th></tr>
-<tr><td>1</td><td>Infrastructure: stateful, single-instance, bursty agents vs Kubernetes</td><td>Actor/worker scheduler, content-addressed snapshots, suspend = zero idle cost, backpressure</td><td>Google Agent Substrate on GKE</td></tr>
-<tr><td>2</td><td>Identity and access: OBO attribution, consent, agent-to-agent trust</td><td>SPIFFE-style IDs, short-lived tokens, attenuation-only delegation, bounded consent budgets</td><td>SPIFFE/SPIRE SVIDs, OAuth 2.0 Token Exchange (RFC 8693)</td></tr>
-<tr><td>3</td><td>Security and isolation: untrusted code and content, injection via memory</td><td>Brain/hands split, egress proxy credential injection, provenance-tainted memory</td><td>Firecracker/gVisor microVM sandboxes, vault outside the sandbox</td></tr>
-<tr><td>4</td><td>Monitoring and halting: immutable traces, kill switch, persistence vs malice</td><td>Hash-chained append-only traces, fleet kill switch, explainable scored classifier</td><td>OpenTelemetry GenAI traces to WORM storage</td></tr>
-</table>
+<!-- the source -->
+<section aria-labelledby="src-h">
+  <div class="wrap">
+    <div class="sec-head">
+      <h2 id="src-h">One essay, four problems</h2>
+      <p>On 29 November 2026, Addy Osmani shared Katelyn Lesse’s essay <i>The new set of problems for engineers to solve</i> (X, 26 October 2026). Lesse, Head of Platform Engineering at Anthropic, argues that agents evolved from chat to long cloud runs to orchestrators, and that thousands of persistent agents create four engineering problems nobody has finished solving. AgentFleet is a working answer to each one.</p>
+    </div>
+  </div>
+</section>
 
-<h2>Measured results (this machine, 2026-11-29, median of 5 runs)</h2>
-<table>
-<tr><th>Metric</th><th>Value</th><th>Calculation</th></tr>
-<tr><td>Tests</td><td>19 passed, 0 failed</td><td>pytest, full suite</td></tr>
-<tr><td>Line coverage</td><td>98%</td><td>575 of 588 statements covered (575/588 = 97.8%, reported as 98%)</td></tr>
-<tr><td>Resume latency</td><td>mean 0.007 ms, p95 0.007 ms</td><td>200 actors, 50-entry state, median of 5 runs</td></tr>
-<tr><td>Suspend+resume throughput</td><td>55,374 cycles/s</td><td>200 cycles per run, median of 5</td></tr>
-<tr><td>Resident density</td><td>25 actors per worker</td><td>200 actors / 8 workers, state intact after full cycle</td></tr>
-<tr><td>Audit grade</td><td>100/100</td><td>50 named checks x 2 points, defined before the audit (scope in BENCHMARK.md)</td></tr>
-<tr><td>Jev grading cost</td><td>USD 0.00008</td><td>1,917 input tokens x $42 per 1,000,000,000 tokens</td></tr>
-</table>
-<p><strong>Honest scope:</strong> the benchmark snapshots plain Python dict state. These numbers validate the
-scheduling model. They are not a rival to Agent Substrate's vendor-reported sub-500 ms microVM resume on GKE.
-Jev (jev-1.13.0) graded readiness as a solid reference implementation, not a production system, and named
-deployment hardening as the biggest gap. That verdict ships beside every score on this page.</p>
+<!-- problem 1 -->
+<section id="problems" aria-labelledby="p1-h">
+  <div class="wrap">
+    <div class="problem-grid">
+      <div>
+        <p class="problem-num" aria-hidden="true">1</p>
+        <h2 id="p1-h">Infrastructure for bursty, stateful agents</h2>
+        <p>Kubernetes was designed for stateless replicas. An agent is the opposite: isolated, stateful, single-instance, idle for arbitrary stretches while it waits on tools, inference, other agents, or a human.</p>
+        <ul class="spec-list">
+          <li><b>mechanism</b><span>Actor model, as in Google Agent Substrate: many stateful actors mapped onto a small warm worker pool, with content-addressed snapshots.</span></li>
+          <li><b>suspend</b><span>Suspending an actor snapshots its state and frees the worker, so idle costs zero. Idle reaping and backpressure included.</span></li>
+          <li><b>measured</b><span>Resume latency 0.007 ms; 55,374 suspend and resume cycles per second; 25 actors resident per worker, state intact.</span></li>
+          <li><b>production form</b><span>Google Agent Substrate on GKE, with microVM snapshots.</span></li>
+        </ul>
+      </div>
+      <figure class="diagram">
+        <svg viewBox="0 0 520 300" role="img" aria-label="Diagram: many actor circles feed a small pool of three workers; suspended actors rest as snapshot stacks below.">
+          <g fill="var(--paper)">
+            <circle cx="50" cy="40" r="11"/><circle cx="95" cy="40" r="11"/><circle cx="140" cy="40" r="11"/><circle cx="185" cy="40" r="11"/><circle cx="230" cy="40" r="11"/>
+            <circle cx="50" cy="85" r="11"/><circle cx="95" cy="85" r="11"/><circle cx="140" cy="85" r="11"/><circle cx="185" cy="85" r="11"/><circle cx="230" cy="85" r="11"/>
+          </g>
+          <g fill="var(--ash)"><circle cx="275" cy="40" r="11"/><circle cx="275" cy="85" r="11"/></g>
+          <g stroke="var(--ash)" stroke-width="1.5">
+            <line x1="245" y1="60" x2="330" y2="130"/><line x1="150" y1="100" x2="330" y2="170"/><line x1="60" y1="100" x2="330" y2="210"/>
+          </g>
+          <g>
+            <rect x="335" y="105" width="150" height="42" rx="6" fill="none" stroke="var(--paper)" stroke-width="2"/>
+            <rect x="335" y="160" width="150" height="42" rx="6" fill="none" stroke="var(--paper)" stroke-width="2"/>
+            <rect x="335" y="215" width="150" height="42" rx="6" fill="none" stroke="var(--paper)" stroke-width="2"/>
+          </g>
+          <g fill="var(--paper)" font-family="var(--font-mono)" font-size="14">
+            <text x="352" y="132">worker 1</text><text x="352" y="187">worker 2</text><text x="352" y="242">worker 3</text>
+          </g>
+          <g fill="none" stroke="var(--ash)" stroke-width="1.5">
+            <rect x="40" y="215" width="90" height="14"/><rect x="40" y="236" width="90" height="14"/><rect x="40" y="257" width="90" height="14"/>
+          </g>
+          <text x="40" y="200" fill="var(--ash)" font-family="var(--font-mono)" font-size="13">snapshots: suspended actors, zero idle cost</text>
+          <circle class="pulse" cx="275" cy="40" r="11" fill="var(--red)"/>
+        </svg>
+        <figcaption>Many actors, few workers. A suspended actor is a snapshot on disk, not a running process.</figcaption>
+      </figure>
+    </div>
+  </div>
+</section>
 
-<h2>v2.0: the autonomy layer (2026-11-29)</h2>
-<p>v1 solved the four problems with mechanisms a human operates. v2 makes the fleet run itself inside
-those mechanisms: an <strong>autonomous supervisor</strong> (heartbeat crash recovery from checkpoints,
-autoscaling, protective halt), a <strong>policy gate</strong> in front of every privileged action
-(deny by default, named reasons, traced decisions), a <strong>goal orchestrator</strong> (task DAGs,
-evaluator loops, retries on a different agent), and a <strong>verification quorum</strong> (acceptance
-needs agreement; sharp disagreement halts the run for review).</p>
-<table>
-<tr><th>v2 metric</th><th>Value</th><th>Calculation</th></tr>
-<tr><td>Tests</td><td>45 passed, 0 failed</td><td>19 v1 + 26 v2, pytest</td></tr>
-<tr><td>Line coverage</td><td>98%</td><td>735 of 753 package statements covered (735/753 = 97.6%, reported as 98%)</td></tr>
-<tr><td>Supervisor recovery latency</td><td>0.047 ms per actor</td><td>50 actors crashed and restarted per run, median of 5</td></tr>
-<tr><td>Autoscale reaction</td><td>0.349 ms per tick, pool 1 to 16</td><td>32-actor queue, median of 5</td></tr>
-<tr><td>Quorum overhead</td><td>0.0030 ms (1 verifier), 0.0038 ms (5)</td><td>per evaluation, median of 5</td></tr>
-<tr><td>Orchestrator throughput</td><td>32,847 tasks/s</td><td>120 tasks, policy gated and evaluated, median of 5</td></tr>
-<tr><td>Chaos: worker kill mid-run</td><td>state loss 0, recovery 0.72 ms</td><td>20 actors, median of 5</td></tr>
-<tr><td>Chaos: injection via shared memory</td><td>instruction uptake 0 of 10</td><td>agents checked after one tainted write</td></tr>
-<tr><td>Chaos: consent revoked mid-flight</td><td>0 of 5 later actions succeeded</td><td>authorisation attempts after revocation</td></tr>
-<tr><td>Audit grade</td><td>120/120</td><td>v1 100 re-verified + 20 v2 checks (category K), defined before the audit</td></tr>
-</table>
-<p><strong>Honest scope, unchanged:</strong> all v2 mechanisms run in-process over plain dict state.
-Recovery latency is the supervisor restart path, not a microVM restore, and quorum overhead with trivial
-scoring functions is a floor for coordination cost, not a model-inference cost. Jev (jev-1.13.0) graded
-readiness as a solid reference implementation, not a production system (1.01 of 3), and named deployment
-hardening as the biggest gap. That verdict ships beside every score on this page.</p>
+<!-- problem 2 -->
+<section aria-labelledby="p2-h">
+  <div class="wrap">
+    <div class="problem-grid">
+      <figure class="diagram">
+        <svg viewBox="0 0 520 300" role="img" aria-label="Diagram: a delegation funnel. A human grants wide scope; each delegation step narrows the scope and shortens the expiry.">
+          <polygon points="60,30 460,30 340,250 180,250" fill="none" stroke="var(--paper)" stroke-width="2"/>
+          <line x1="105" y1="100" x2="415" y2="100" stroke="var(--rule)" stroke-width="2"/>
+          <line x1="140" y1="175" x2="380" y2="175" stroke="var(--rule)" stroke-width="2"/>
+          <g font-family="var(--font-mono)" font-size="14" fill="var(--paper)">
+            <text x="70" y="60">human: read, write, spend</text>
+            <text x="115" y="130">orchestrator: read, write</text>
+            <text x="155" y="205">agent: read</text>
+          </g>
+          <g fill="var(--red)">
+            <rect x="70" y="68" width="380" height="8"/>
+            <rect x="115" y="138" width="250" height="8" opacity="0.75"/>
+            <rect x="155" y="213" width="120" height="8" opacity="0.5"/>
+          </g>
+          <text x="60" y="285" fill="var(--ash)" font-family="var(--font-mono)" font-size="13">scope only shrinks, expiry only shortens, at every step</text>
+        </svg>
+        <figcaption>Delegation can only attenuate. A child token is a subset of its parent, in scope and in time.</figcaption>
+      </figure>
+      <div>
+        <p class="problem-num" aria-hidden="true">2</p>
+        <h2 id="p2-h">Identity and access for agents</h2>
+        <p>When an agent acts for a human, the receiving system often cannot tell agent from human. Consent over a run that lasts weeks is unsolved. Agents with their own identity, and agents trusting agents, are even less solved.</p>
+        <ul class="spec-list">
+          <li><b>mechanism</b><span>SPIFFE-style workload IDs and short-lived signed tokens. Every token records actor and subject separately, so a log always tells the agent from the human.</span></li>
+          <li><b>consent</b><span>A bounded grant: named scopes, an expiry, and an action budget. Revocable at any time, and revocation is tested mid-flight.</span></li>
+          <li><b>measured</b><span>Consent revoked mid-flight in the chaos runs: 0 of 5 later actions succeeded.</span></li>
+          <li><b>production form</b><span>SPIFFE and SPIRE SVIDs (real issuance since v6), OAuth 2.0 Token Exchange, RFC 8693.</span></li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</section>
 
-<h2>v3.0: the fleet learns, prices, predicts, and federates (2026-11-29)</h2>
-<p>v3 makes the fleet adaptive: <strong>reputation-weighted routing</strong> (outcomes recorded per agent
-and skill; proven agents get critical tasks, repeated failure routes work away), a <strong>task market</strong>
-(agents bid cost and confidence inside their consent budget; a broke agent cannot win work), a
-<strong>predictive supervisor</strong> (a period-matching predictor pre-warms workers ahead of a spike),
-<strong>federation</strong> (a second fleet gets a further-attenuated token, and its results stay tainted
-until home quorum verification accepts them), <strong>trace replay</strong> (fleet state rebuilt at any
-event index; tampering fails at the exact point), an <strong>invariant prover</strong>, and a built-in
-<strong>red-team battery</strong>.</p>
-<table>
-<tr><th>v3 metric</th><th>Value</th><th>Calculation</th></tr>
-<tr><td>Tests</td><td>68 passed, 0 failed</td><td>19 v1 + 26 v2 + 23 v3, pytest</td></tr>
-<tr><td>Line coverage</td><td>97%</td><td>1,188 of 1,226 package statements covered</td></tr>
-<tr><td>Prediction hit rate</td><td>0.909</td><td>repeating [2, 2, 2, 14] demand pattern, predictions scored per tick</td></tr>
-<tr><td>Workers ready at spike</td><td>7 with prediction on, 1 off</td><td>pool size before the spike tick, same scenario both ways, median of 5</td></tr>
-<tr><td>Spike tick latency</td><td>0.164 ms on, 0.157 ms off</td><td>essentially unchanged: the measured benefit is readiness, not latency</td></tr>
-<tr><td>Federation round trip</td><td>0.0370 ms per subtask</td><td>handshake + foreign gate + execution + home quorum verify, 200 per run, median of 5</td></tr>
-<tr><td>Trace replay</td><td>114,049 records/s</td><td>301-record hash-chained trace folded back into fleet state, median of 5</td></tr>
-<tr><td>Invariant prover</td><td>0 violations</td><td>2,000 seeded scenarios across five invariants</td></tr>
-<tr><td>Red-team battery</td><td>0 of 6 attacks succeeded</td><td>injection, scope escalation, overspend, tampering, resurrection, foreign token abuse</td></tr>
-<tr><td>Audit grade</td><td>140/140</td><td>v1 100 and v2 20 re-verified + 20 v3 checks (category L), defined before the audit</td></tr>
-</table>
-<p><strong>Honest scope, unchanged:</strong> the predictor is a period matcher over tick counts, not a
-learned forecasting model. The federation anchor is a shared HMAC secret standing in for a cross-signed
-federation CA; real cross-organisation trust has no settled standard. The prover is seeded property
-exploration, not a formal proof. Jev (jev-1.13.0) graded readiness as a solid reference implementation,
-not a production system (1.03 of 3), named deployment hardening as the biggest gap, and on re-evaluation
-scored the score-scope claim 0.57 (Escalate band), which stands on the record beside the grade. That
-verdict ships beside every score on this page.</p>
+<!-- problem 3 -->
+<section aria-labelledby="p3-h">
+  <div class="wrap">
+    <div class="problem-grid">
+      <div>
+        <p class="problem-num" aria-hidden="true">3</p>
+        <h2 id="p3-h">Security and isolation</h2>
+        <p>Thousands of persistent agents write untrusted code and read untrusted content. A compromised agent can pass injected instructions to other agents, and those instructions can persist in shared memory. Blast radius is the governing question.</p>
+        <ul class="spec-list">
+          <li><b>mechanism</b><span>The brain and hands split, from Lesse’s own post on secure agents: harness, state, and credentials live outside the sandbox. The sandbox holds a placeholder; an egress proxy checks the destination against a deny-by-default allowlist and injects the real credential on the way out.</span></li>
+          <li><b>memory</b><span>Shared memory is provenance-tainted. Untrusted content is data forever and can never enter another agent’s instruction channel.</span></li>
+          <li><b>measured</b><span>Instruction blast radius: the full reachable set with enforcement off, zero with it on. Injection uptake in chaos: 0 of 10 agents.</span></li>
+          <li><b>production form</b><span>Firecracker or gVisor microVM sandboxes, vault outside the sandbox. On this VM, microVM is host-blocked; see Limits.</span></li>
+        </ul>
+      </div>
+      <figure class="diagram">
+        <svg viewBox="0 0 520 300" role="img" aria-label="Diagram: the brain sits outside a dashed sandbox boundary. Inside, hands run untrusted code with a placeholder credential. An egress proxy on the boundary swaps the placeholder for the real credential only for allowlisted destinations.">
+          <rect x="25" y="40" width="180" height="120" rx="8" fill="none" stroke="var(--paper)" stroke-width="2"/>
+          <text x="42" y="72" fill="var(--paper)" font-family="var(--font-mono)" font-size="15">brain</text>
+          <text x="42" y="98" fill="var(--ash)" font-family="var(--font-mono)" font-size="13">harness, state,</text>
+          <text x="42" y="120" fill="var(--ash)" font-family="var(--font-mono)" font-size="13">real credentials</text>
+          <rect x="290" y="25" width="205" height="190" rx="8" fill="none" stroke="var(--ash)" stroke-width="2" stroke-dasharray="7 6"/>
+          <text x="308" y="55" fill="var(--paper)" font-family="var(--font-mono)" font-size="15">sandbox: hands</text>
+          <text x="308" y="82" fill="var(--ash)" font-family="var(--font-mono)" font-size="13">untrusted code runs here</text>
+          <text x="308" y="108" fill="var(--ash)" font-family="var(--font-mono)" font-size="13">credential: placeholder</text>
+          <rect x="308" y="140" width="150" height="34" rx="6" fill="none" stroke="var(--rule)" stroke-width="2"/>
+          <text x="322" y="162" fill="var(--ash)" font-family="var(--font-mono)" font-size="13">key: ••••••••</text>
+          <line x1="205" y1="100" x2="290" y2="100" stroke="var(--paper)" stroke-width="2"/>
+          <circle class="drift" cx="238" cy="100" r="7" fill="var(--red)"/>
+          <text x="215" y="82" fill="var(--paper)" font-family="var(--font-mono)" font-size="13">egress proxy</text>
+          <text x="25" y="255" fill="var(--ash)" font-family="var(--font-mono)" font-size="13">the real key never enters the box</text>
+        </svg>
+        <figcaption>The proxy swaps the placeholder for the real credential on the way out, for allowlisted destinations only.</figcaption>
+      </figure>
+    </div>
+  </div>
+</section>
 
-<h2>v4.0: deployment hardening (2026-11-29)</h2>
-<p>Three rounds in a row, Jev named the same biggest gap: deployment hardening. v4 answers it item by item:
-task code runs in <strong>separate OS processes</strong> under CPU and memory limits with secret-shaped
-environment variables scrubbed and a timeout kill (the runner); snapshots and the hash-chained trace
-<strong>persist on disk</strong> (content-addressed files with verified loads, and SQLite with UPDATE and
-DELETE blocked by triggers); the fleet is an <strong>authenticated HTTP service</strong> (the platform's own
-tokens on every request, actor and subject recorded, localhost by default); and the token issuer
-<strong>rotates its signing key</strong> with a bounded grace window. Packaging ships as a Dockerfile,
-a compose file, and a systemd unit, statically validated only: docker is not installed on the build
-machine and no image build is claimed.</p>
-<table>
-<tr><th>v4 metric</th><th>Value</th><th>Calculation</th></tr>
-<tr><td>Tests</td><td>90 passed, 0 failed</td><td>19 v1 + 26 v2 + 23 v3 + 22 v4, pytest</td></tr>
-<tr><td>Line coverage</td><td>96%</td><td>1,596 of 1,663 package statements covered</td></tr>
-<tr><td>Soak phase 1</td><td>10,000 actors, 0.75 s, 0 errors</td><td>suspend and resume against the disk store, integrity verified per resume, one run</td></tr>
-<tr><td>Peak resident actors</td><td>10,000</td><td>all soak actors held in one scheduler</td></tr>
-<tr><td>Snapshot store size</td><td>743,340 bytes, 10,000 files</td><td>content-addressed snapshot files on disk after phase 1</td></tr>
-<tr><td>Soak phase 2</td><td>1,000 tasks, 3.64 s, 274.6 tasks/s, 0 errors</td><td>orchestrator tasks each executed as a real child process, one run</td></tr>
-<tr><td>Audit grade</td><td>160/160</td><td>v1 100, v2 20, and v3 20 re-verified + 20 v4 checks (category M), defined before the audit</td></tr>
-<tr><td>Jev grading cost, v4</td><td>USD 0.00015</td><td>3,661 input tokens x $42 per 1,000,000,000 tokens</td></tr>
-</table>
-<p><strong>Honest scope, updated:</strong> v4 is a deployable reference service. The runner is OS-process
-isolation: stronger than the in-process model, weaker than a microVM (shared kernel), and labelled exactly
-that way. SQLite triggers are not WORM storage. Tokens are still HMAC; SPIFFE/SPIRE issuance remains a
-production substitution. Jev (jev-1.13.0) graded readiness as a solid reference implementation, not a
-production system (1.03 of 3), named deployment hardening as the biggest gap for the fourth round
-(narrowed to microVM isolation, SPIFFE issuance, WORM storage, and a federation standard), and scored
-the score-scope claim 0.64 (Review band) before mitigation and 0.93 after it, with overclaim risk at
-0.72. That verdict ships beside every score on this page.</p>
+<!-- problem 4 -->
+<section aria-labelledby="p4-h">
+  <div class="wrap">
+    <div class="problem-grid">
+      <figure class="diagram">
+        <svg viewBox="0 0 520 300" role="img" aria-label="Diagram: four trace blocks chained by their hashes; editing one breaks every later link. A large red kill switch stands at the end of the chain.">
+          <g font-family="var(--font-mono)" font-size="12">
+            <rect x="20" y="60" width="92" height="58" rx="6" fill="none" stroke="var(--paper)" stroke-width="2"/>
+            <rect x="140" y="60" width="92" height="58" rx="6" fill="none" stroke="var(--paper)" stroke-width="2"/>
+            <rect x="260" y="60" width="92" height="58" rx="6" fill="none" stroke="var(--paper)" stroke-width="2"/>
+            <rect x="380" y="60" width="92" height="58" rx="6" fill="none" stroke="var(--red)" stroke-width="2"/>
+            <text x="34" y="86" fill="var(--paper)">event 1</text><text x="34" y="106" fill="var(--ash)">h: 9f2c</text>
+            <text x="154" y="86" fill="var(--paper)">event 2</text><text x="154" y="106" fill="var(--ash)">h: 41ab</text>
+            <text x="274" y="86" fill="var(--paper)">event 3</text><text x="274" y="106" fill="var(--ash)">h: 77d0</text>
+            <text x="394" y="86" fill="var(--paper)">edited</text><text x="394" y="106" fill="var(--red)">chain breaks</text>
+          </g>
+          <g stroke="var(--ash)" stroke-width="2"><line x1="112" y1="89" x2="140" y2="89"/><line x1="232" y1="89" x2="260" y2="89"/><line x1="352" y1="89" x2="380" y2="89"/></g>
+          <rect x="330" y="185" width="130" height="26" rx="6" fill="none" stroke="var(--paper)" stroke-width="2"/>
+          <line x1="368" y1="185" x2="330" y2="140" stroke="var(--red)" stroke-width="5"/>
+          <circle cx="368" cy="185" r="10" fill="var(--red)"/>
+          <text x="330" y="238" fill="var(--paper)" font-family="var(--font-mono)" font-size="14">kill switch</text>
+          <text x="20" y="238" fill="var(--ash)" font-family="var(--font-mono)" font-size="13">persistence alone never reaches the halt line</text>
+        </svg>
+        <figcaption>An append-only, hash-chained trace no agent can quietly edit, and a switch that cuts credentials, not just processes.</figcaption>
+      </figure>
+      <div>
+        <p class="problem-num" aria-hidden="true">4</p>
+        <h2 id="p4-h">Monitoring and halting</h2>
+        <p>We need traces across agents that no agent can modify, and kill switches that stop the whole system and cut its credentials. The hard part is knowing when: well-intentioned persistence looks a lot like maliciousness.</p>
+        <ul class="spec-list">
+          <li><b>mechanism</b><span>An append-only, hash-chained trace store outside the fleet. Tampering is detectable by chain verification, and a tampered trace fails replay at the exact tamper point.</span></li>
+          <li><b>halt rule</b><span>A scored, explainable classifier. Allowlist misses are capped in the score, so persistence alone can never reach the halt threshold of 10. It takes a malice-shaped combination to cross it.</span></li>
+          <li><b>measured</b><span>Trace replay folds 301 records at 114,049 records per second. A halted run cannot be resurrected by a late approval; that is a named test.</span></li>
+          <li><b>production form</b><span>OpenTelemetry GenAI traces to WORM storage. WORM remains open; v6 ships tamper-evident sealing, labelled as such.</span></li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</section>
 
-<h2>v5.0: the distributed round (2026-11-29)</h2>
-<p>One fleet, many nodes, actually deployed and running on this machine: worker nodes as separate OS
-processes with their own disk stores, a coordinator that places actors by load and re-places a dead
-node's actors from its authoritative disk checkpoints, a cluster runner, and a live deployment.</p>
-<table>
-<tr><th>v5 metric</th><th>Value</th><th>Calculation</th></tr>
-<tr><td>Tests</td><td>104 passed, 0 failed</td><td>19 v1 + 26 v2 + 23 v3 + 22 v4 + 14 v5, pytest</td></tr>
-<tr><td>Line coverage</td><td>96%</td><td>2,126 of 2,225 statements covered</td></tr>
-<tr><td>Chaos run 1</td><td>detection 120.6 ms, recovery wall 1,942.4 ms</td><td>one node SIGKILLed mid-goal on a 3-node cluster; 2 actors re-placed, 6 tasks completed after the kill, checkpointed state loss 0, goal fully accepted</td></tr>
-<tr><td>Chaos run 2</td><td>detection 118.4 ms, recovery wall 1,945.9 ms</td><td>same scenario, second full run, both reported (a chaos run is one story, not a median)</td></tr>
-<tr><td>Live deployment</td><td>goal accepted on all 3 nodes over HTTP</td><td>supervised launcher (systemd user services do not run on this VM: no user bus); health answered; sum_to(100) = 5050; then stopped cleanly, pgrep found no orphan processes</td></tr>
-<tr><td>Audit grade</td><td>180/180</td><td>v1 100, v2 20, v3 20, and v4 20 re-verified + 20 v5 checks (category N), defined before the audit</td></tr>
-</table>
-<p><strong>Honest scope, updated:</strong> v5 is a multi-process cluster on one machine over localhost.
-It is not a multi-host deployment: nodes share one cluster secret (production: SPIFFE SVIDs with mTLS),
-and the coordinator is a single point of control by design at this level. Jev (jev-1.13.0) graded
-readiness as a solid reference implementation, not a production system (1.04 of 3, confidence 0.96),
-named deployment hardening as the biggest gap for the fifth round (confidence 0.71), and scored the
-claims: tests 0.92, cluster 0.97, deployment 0.96, score scope 0.59 (Escalate band, named, not
-buried), overclaim risk 0.91. On re-evaluation with the mitigated wording as evidence: score scope
-rose to 0.83 (Review band), overclaim risk fell to 0.71, readiness re-scored 1.01 of 3. That verdict
-ships beside every score on this page.</p>
+<!-- evidence -->
+<section id="evidence" aria-labelledby="ev-h">
+  <div class="wrap">
+    <div class="sec-head">
+      <h2 id="ev-h">Measured, audited, graded</h2>
+      <p>Every figure below comes from the repo’s own benchmark and audit files, measured on one machine on 2026-11-29. Scope notes travel with the numbers, and the Jev verdict sits beside the audit score, as it does in the repo.</p>
+    </div>
 
-<h2>v6.0: the replicated control plane and a real issuer (2026-11-29)</h2>
-<p>Placements, halts, and key rotations now commit through a 3-replica Raft-style control plane before
-the coordinator proceeds. Node identity has a real issuer: a SPIRE server and agent ran on this
-machine and issued an X.509 SVID, and the repo's own code parses the SPIFFE ID out of the certificate.
-The trace gained tamper-evident segment sealing (not WORM, and labelled that way everywhere).</p>
-<table>
-<tr><th>v6 metric</th><th>Value</th><th>Calculation</th></tr>
-<tr><td>Tests</td><td>135 passed, 0 failed</td><td>104 through v5 + 31 v6, pytest, including a live SPIRE fetch test</td></tr>
-<tr><td>Line coverage</td><td>96%</td><td>2,810 of 2,934 statements covered</td></tr>
-<tr><td>Control chaos run 1</td><td>election 552.5 ms, recovery wall 1,943.3 ms</td><td>Raft leader SIGKILLed mid-goal; committed placements 6 before, 6 after, lost 0; goal accepted first pass; chain valid</td></tr>
-<tr><td>Control chaos run 2</td><td>election 771.7 ms, recovery wall 1,946.1 ms</td><td>same scenario, second full run, both reported</td></tr>
-<tr><td>SPIRE issuance</td><td>real X.509 SVID issued and parsed</td><td>SPIRE v1.16.0, SHA256 verified against the published release sum; URI SAN spiffe://agentfleet.local/agentfleet/node/node-1; the fetched cert is the repo test fixture</td></tr>
-<tr><td>MicroVM</td><td>host-blocked on this VM</td><td>/dev/kvm absent, zero vmx/svm CPU flags; Firecracker v1.14.1 binary verified against release SHA256SUMS and prints its version only. No boot claimed</td></tr>
-<tr><td>Audit grade</td><td>190/190</td><td>v1 100, v2 20, v3 20, v4 20, and v5 20 re-verified + 20 v6 checks (category O), defined before the audit</td></tr>
-</table>
-<p><strong>Honest scope, updated:</strong> the replica set shares one host and one disk; a host failure
-takes all three replicas. Jev (jev-1.13.0) graded readiness as a solid reference implementation, not a
-production system (1.02 of 3, confidence 0.98), and for the first time in six rounds named the biggest
-gap as scale-and-ops (multi-host and at-scale evidence, probability 0.62), with deployment hardening
-second (0.38). Jev claim scores: tests 0.95, raft 0.96, spire 0.97, score scope 0.91, overclaim risk
-0.87. On re-evaluation with the mitigated wording as evidence: score scope rose to 0.92, overclaim risk
-fell to 0.74, readiness re-scored 1.00 of 3 at confidence 1.00. WORM storage remains open (sealing is
-tamper-evident, not WORM), mTLS between nodes is not shipped, and multi-host evidence does not exist.
-That verdict ships beside every score on this page.</p>
+    <div class="chart" data-chart>
+      <h3>Latency, milliseconds, lower is better</h3>
+      <p class="chart-note">Median of 5 runs. These validate the scheduling and coordination model over plain dict state. They are not a rival to Agent Substrate’s vendor-reported sub-500 ms microVM resume on GKE.</p>
+      <div class="bars" role="img" aria-label="Bar chart of latencies in milliseconds: quorum evaluation 0.0030, actor resume 0.007, supervisor recovery 0.047, spike tick with prediction 0.164, autoscale tick 0.349.">
+        <div class="bar-row"><span class="bar-label">quorum evaluation (1 verifier)</span><div class="bar-track"><div class="bar-fill" style="width:2%"></div></div><span class="bar-value">0.0030 ms</span></div>
+        <div class="bar-row"><span class="bar-label">actor resume</span><div class="bar-track"><div class="bar-fill" style="width:3%"></div></div><span class="bar-value">0.007 ms</span></div>
+        <div class="bar-row"><span class="bar-label">supervisor recovery, per actor</span><div class="bar-track"><div class="bar-fill" style="width:13.5%"></div></div><span class="bar-value">0.047 ms</span></div>
+        <div class="bar-row"><span class="bar-label">spike tick, prediction on</span><div class="bar-track"><div class="bar-fill" style="width:47%"></div></div><span class="bar-value">0.164 ms</span></div>
+        <div class="bar-row"><span class="bar-label">autoscale tick</span><div class="bar-track"><div class="bar-fill" style="width:100%"></div></div><span class="bar-value">0.349 ms</span></div>
+      </div>
+      <details class="table-fold"><summary>Data table for the latency chart</summary>
+        <table class="data-table"><tr><th>metric</th><th>value</th><th>basis</th></tr>
+        <tr><td>quorum overhead</td><td>0.0030 ms (1 verifier), 0.0038 ms (5)</td><td>per evaluation, median of 5</td></tr>
+        <tr><td>resume latency</td><td>mean 0.007 ms, p95 0.007 ms</td><td>200 actors, 50-entry state, median of 5</td></tr>
+        <tr><td>supervisor recovery</td><td>0.047 ms per actor</td><td>50 actors crashed and restarted per run</td></tr>
+        <tr><td>spike tick latency</td><td>0.164 ms on, 0.157 ms off</td><td>prediction’s measured benefit is readiness (7 workers ready vs 1), not latency</td></tr>
+        <tr><td>autoscale reaction</td><td>0.349 ms per tick</td><td>pool 1 to 16 under a 32-actor queue</td></tr></table>
+      </details>
+    </div>
 
-<h2>Run it</h2>
-<p><code>python3 demo.py</code> &nbsp; <code>python3 demo2.py</code> &nbsp; <code>python3 demo3.py</code> &nbsp; <code>python3 demo4.py</code> &nbsp; <code>python3 demo5.py</code> &nbsp; <code>python3 demo6.py</code> &nbsp; <code>python3 serve.py</code> &nbsp; <code>python3 cluster.py</code> &nbsp; <code>python3 -m pytest tests/ -q</code> &nbsp; <code>python3 benchmarks/bench.py</code> &nbsp; <code>python3 benchmarks/bench2.py</code> &nbsp; <code>python3 benchmarks/bench3.py</code> &nbsp; <code>python3 benchmarks/chaos.py</code> &nbsp; <code>python3 benchmarks/prove.py</code> &nbsp; <code>python3 benchmarks/redteam.py</code> &nbsp; <code>python3 benchmarks/soak.py</code> &nbsp; <code>python3 benchmarks/cluster_chaos.py</code> &nbsp; <code>python3 benchmarks/control_chaos.py</code><br>
-Stdlib only. No install, no network, no keys.</p>
-<p>Code: <a href="https://github.com/JesunAhmadUshno/agentfleet">github.com/JesunAhmadUshno/agentfleet</a></p>
+    <div class="chart" data-chart>
+      <h3>Throughput</h3>
+      <p class="chart-note">Median of 5 runs, except the soak, which is one long run reported as one run.</p>
+      <div class="bars" role="img" aria-label="Bar chart of throughput: trace replay 114,049 records per second, suspend and resume 55,374 cycles per second, orchestrator 32,847 tasks per second, process-runner soak 274.6 tasks per second.">
+        <div class="bar-row"><span class="bar-label">trace replay</span><div class="bar-track"><div class="bar-fill" style="width:100%"></div></div><span class="bar-value">114,049 rec/s</span></div>
+        <div class="bar-row"><span class="bar-label">suspend and resume</span><div class="bar-track"><div class="bar-fill" style="width:48.6%"></div></div><span class="bar-value">55,374 cycles/s</span></div>
+        <div class="bar-row"><span class="bar-label">orchestrator, policy gated</span><div class="bar-track"><div class="bar-fill" style="width:28.8%"></div></div><span class="bar-value">32,847 tasks/s</span></div>
+        <div class="bar-row"><span class="bar-label">soak, real child processes</span><div class="bar-track"><div class="bar-fill" style="width:2%"></div></div><span class="bar-value">274.6 tasks/s</span></div>
+      </div>
+      <details class="table-fold"><summary>Data table for the throughput chart</summary>
+        <table class="data-table"><tr><th>metric</th><th>value</th><th>basis</th></tr>
+        <tr><td>trace replay</td><td>114,049 records/s</td><td>301-record trace folded into fleet state</td></tr>
+        <tr><td>suspend and resume</td><td>55,374 cycles/s</td><td>200 actors, median of 5</td></tr>
+        <tr><td>orchestrator throughput</td><td>32,847 tasks/s</td><td>120 tasks, policy gated and evaluated</td></tr>
+        <tr><td>soak phase 2</td><td>274.6 tasks/s, 1,000 of 1,000 accepted, 0 errors</td><td>each task a real child process, one run, 3.64 s</td></tr>
+        <tr><td>soak phase 1</td><td>10,000 actors in 0.75 s, 0 errors</td><td>disk store, 10,000 files, 743,340 bytes</td></tr>
+        <tr><td>resident density</td><td>25 actors per worker</td><td>200 actors on 8 workers, state intact</td></tr></table>
+      </details>
+    </div>
 
-<footer>AgentFleet, MIT License, (c) 2026 Jesun Ahmad Ushno. Sources: Lesse (X, 2026-10-26; katelynlesse.com),
-Google Agent Substrate, SPIFFE, RFC 8693, NIST agent identity tenets, OWASP Agentic Top 10, Firecracker (NSDI '20), OTel GenAI.</footer>
+    <div class="chart" data-chart>
+      <h3>Chaos: detection and election, milliseconds</h3>
+      <p class="chart-note">Chaos runs are single stories, not medians. Both runs of each scenario are shown. In every run: checkpointed state loss 0, and the goal was fully accepted after the kill.</p>
+      <div class="bars" role="img" aria-label="Bar chart: node kill detection 120.6 and 118.4 milliseconds in two cluster chaos runs; Raft leader election 552.5 and 771.7 milliseconds in two control chaos runs.">
+        <div class="bar-row"><span class="bar-label">node kill detected, run 1</span><div class="bar-track"><div class="bar-fill ash" style="width:15.6%"></div></div><span class="bar-value">120.6 ms</span></div>
+        <div class="bar-row"><span class="bar-label">node kill detected, run 2</span><div class="bar-track"><div class="bar-fill ash" style="width:15.3%"></div></div><span class="bar-value">118.4 ms</span></div>
+        <div class="bar-row"><span class="bar-label">leader election, run 1</span><div class="bar-track"><div class="bar-fill" style="width:71.6%"></div></div><span class="bar-value">552.5 ms</span></div>
+        <div class="bar-row"><span class="bar-label">leader election, run 2</span><div class="bar-track"><div class="bar-fill" style="width:100%"></div></div><span class="bar-value">771.7 ms</span></div>
+      </div>
+      <details class="table-fold"><summary>Data table for the chaos chart</summary>
+        <table class="data-table"><tr><th>scenario</th><th>run 1</th><th>run 2</th></tr>
+        <tr><td>cluster chaos: node SIGKILLed mid-goal (3 nodes)</td><td>detection 120.6 ms, 2 actors re-placed, recovery wall 1,942.4 ms, state loss 0</td><td>detection 118.4 ms, recovery wall 1,945.9 ms, state loss 0</td></tr>
+        <tr><td>control chaos: Raft leader SIGKILLed mid-goal</td><td>election 552.5 ms, committed placements 6 before, 6 after, lost 0, recovery wall 1,943.3 ms</td><td>election 771.7 ms, lost 0, recovery wall 1,946.1 ms</td></tr>
+        <tr><td>v2 chaos: worker kill, injection, revocation</td><td colspan="2">recovery 0.72 ms median, state loss 0, injection uptake 0 of 10, post-revocation successes 0 of 5</td></tr>
+        <tr><td>red team (v3)</td><td colspan="2">6 attacks attempted, 0 succeeded</td></tr>
+        <tr><td>invariant prover (v3)</td><td colspan="2">2,000 seeded scenarios, 0 violations</td></tr></table>
+      </details>
+    </div>
+
+    <div class="chart" data-chart>
+      <h3>Audit progression, with the Jev verdict beside it</h3>
+      <p class="chart-note">Each version’s checks were defined before its audit and re-verified in every later run. The score is about the defined benchmark only.</p>
+      <div class="bars" role="img" aria-label="Bar chart of audit scores by version: v1 100 of 100, v2 120 of 120, v3 140 of 140, v4 160 of 160, v5 180 of 180, v6 190 of 190. Jev readiness stayed at about 1 of 3 in every round.">
+        <div class="bar-row"><span class="bar-label">v1 audit</span><div class="bar-track"><div class="bar-fill" style="width:52.6%"></div></div><span class="bar-value">100/100</span></div>
+        <div class="bar-row"><span class="bar-label">v2 audit</span><div class="bar-track"><div class="bar-fill" style="width:63.2%"></div></div><span class="bar-value">120/120</span></div>
+        <div class="bar-row"><span class="bar-label">v3 audit</span><div class="bar-track"><div class="bar-fill" style="width:73.7%"></div></div><span class="bar-value">140/140</span></div>
+        <div class="bar-row"><span class="bar-label">v4 audit</span><div class="bar-track"><div class="bar-fill" style="width:84.2%"></div></div><span class="bar-value">160/160</span></div>
+        <div class="bar-row"><span class="bar-label">v5 audit</span><div class="bar-track"><div class="bar-fill" style="width:94.7%"></div></div><span class="bar-value">180/180</span></div>
+        <div class="bar-row"><span class="bar-label">v6 audit</span><div class="bar-track"><div class="bar-fill red" style="width:100%"></div></div><span class="bar-value">190/190</span></div>
+      </div>
+      <div class="verdict">
+        <p class="big">190/190 on the benchmark. 1.02 of 3 on readiness.</p>
+        <p>Jev (jev-1.13.0) graded v6 readiness as a solid reference implementation, not a production system (1.02 of 3, confidence 0.98; re-scored 1.00 of 3 at confidence 1.00). Anyone quoting the 190/190 without this verdict is misquoting it.</p>
+      </div>
+    </div>
+
+    <div class="chart" data-chart>
+      <h3>The Jev panel, v6</h3>
+      <p class="chart-note">Typed judgments from Jev, TypeSafe’s System One model, over the v6 claims. Bands: Act at 0.85 and above, Review from 0.60 to 0.85, Escalate below 0.60.</p>
+      <div class="bars" role="img" aria-label="Bar chart of Jev v6 scores: spire claim 0.97, raft claim 0.96, tests claim 0.95, score scope 0.92 after re-evaluation, overclaim risk 0.74 after mitigation, readiness 1.02 of 3.">
+        <div class="bar-row"><span class="bar-label">claim: SPIRE issuance</span><div class="bar-track"><div class="bar-fill" style="width:97%"></div></div><span class="bar-value">0.97, Act</span></div>
+        <div class="bar-row"><span class="bar-label">claim: Raft control plane</span><div class="bar-track"><div class="bar-fill" style="width:96%"></div></div><span class="bar-value">0.96, Act</span></div>
+        <div class="bar-row"><span class="bar-label">claim: tests</span><div class="bar-track"><div class="bar-fill" style="width:95%"></div></div><span class="bar-value">0.95, Act</span></div>
+        <div class="bar-row"><span class="bar-label">claim: score scope</span><div class="bar-track"><div class="bar-fill" style="width:92%"></div></div><span class="bar-value">0.92, Act</span></div>
+        <div class="bar-row"><span class="bar-label">overclaim risk, after mitigation</span><div class="bar-track"><div class="bar-fill red" style="width:74%"></div></div><span class="bar-value">0.74, Review</span></div>
+        <div class="bar-row"><span class="bar-label">readiness, of 3</span><div class="bar-track"><div class="bar-fill red" style="width:34%"></div></div><span class="bar-value">1.02 of 3</span></div>
+      </div>
+      <p class="chart-note">Biggest gap, named by Jev for v6: scale-and-ops, meaning multi-host and at-scale evidence (probability 0.62, choice confidence 0.49), with deployment hardening second (0.38). Overclaim risk was 0.87 on the first call and fell to 0.74 after the mitigated wording was placed beside the score. It is shown, not hidden.</p>
+    </div>
+  </div>
+</section>
+
+<!-- versions -->
+<section id="versions" aria-labelledby="ver-h">
+  <div class="wrap">
+    <div class="sec-head">
+      <h2 id="ver-h">What each version added</h2>
+      <p>Built in sequence on 2026-11-29, each version audited before the next began. Pick a version to read its record.</p>
+    </div>
+    <div class="tab-list" role="tablist" aria-label="Version history">
+      <button class="tab-btn" type="button" role="tab" id="tab-v1" aria-controls="panel-v1" aria-selected="true" data-tab="v1">v1</button>
+      <button class="tab-btn" type="button" role="tab" id="tab-v2" aria-controls="panel-v2" aria-selected="false" data-tab="v2">v2</button>
+      <button class="tab-btn" type="button" role="tab" id="tab-v3" aria-controls="panel-v3" aria-selected="false" data-tab="v3">v3</button>
+      <button class="tab-btn" type="button" role="tab" id="tab-v4" aria-controls="panel-v4" aria-selected="false" data-tab="v4">v4</button>
+      <button class="tab-btn" type="button" role="tab" id="tab-v5" aria-controls="panel-v5" aria-selected="false" data-tab="v5">v5</button>
+      <button class="tab-btn" type="button" role="tab" id="tab-v6" aria-controls="panel-v6" aria-selected="false" data-tab="v6">v6</button>
+    </div>
+
+    <article class="version-panel" role="tabpanel" id="panel-v1" aria-labelledby="tab-v1" data-panel="v1">
+      <h3>v1: the four problems, solved as mechanisms</h3>
+      <p class="headline-result">resume 0.007 ms, 55,374 cycles/s, 25 actors per worker</p>
+      <p>Actor/worker scheduler with content-addressed snapshots; SPIFFE-style identity with attenuation-only delegation and bounded consent; brain/hands sandbox with egress proxy injection and taint-tracked memory; hash-chained traces, kill switch, and the persistence-vs-malice classifier.</p>
+      <p class="muted">19 tests, coverage 98%. Audit 100/100. Jev readiness 1.0 of 3, biggest gap deployment hardening.</p>
+    </article>
+    <article class="version-panel" role="tabpanel" id="panel-v2" aria-labelledby="tab-v2" data-panel="v2">
+      <h3>v2: the autonomy layer</h3>
+      <p class="headline-result">chaos: state loss 0, injection uptake 0 of 10, recovery 0.72 ms</p>
+      <p>Autonomous supervisor (heartbeat recovery, autoscaling, protective halt), a policy gate in front of every privileged action, a goal orchestrator with evaluator loops, and a verification quorum that escalates sharp disagreement to halt-for-review.</p>
+      <p class="muted">45 tests, coverage 98% (735 of 753). Audit 120/120. Jev readiness 1.01 of 3.</p>
+    </article>
+    <article class="version-panel" role="tabpanel" id="panel-v3" aria-labelledby="tab-v3" data-panel="v3">
+      <h3>v3: the fleet learns, prices, predicts, federates</h3>
+      <p class="headline-result">prover: 2,000 scenarios, 0 violations. Red team: 0 of 6 attacks succeeded</p>
+      <p>Reputation-weighted routing, a consent-budgeted task market, a predictive supervisor (hit rate 0.909; 7 workers ready at the spike, vs 1 without prediction), two-fleet federation with home-side verification, deterministic trace replay, an invariant prover, and a built-in red-team battery.</p>
+      <p class="muted">68 tests, coverage 97% (1,188 of 1,226). Audit 140/140. Jev readiness 1.03 of 3; the score-scope claim fell to 0.57 on re-evaluation, Escalate band, and stands on the record.</p>
+    </article>
+    <article class="version-panel" role="tabpanel" id="panel-v4" aria-labelledby="tab-v4" data-panel="v4">
+      <h3>v4: deployment hardening</h3>
+      <p class="headline-result">soak: 10,000 actors on disk in 0.75 s; 1,000 process tasks, 0 errors</p>
+      <p>Task code in separate OS processes under resource limits, disk persistence (verified snapshot loads; SQLite trace with update and delete blocked by triggers), an authenticated HTTP service, and signing-key rotation with a bounded grace window. Docker packaging is statically validated only: docker is not installed on the build machine, and no image build is claimed.</p>
+      <p class="muted">90 tests, coverage 96% (1,596 of 1,663). Audit 160/160. Jev readiness 1.03 of 3, re-scored 1.01.</p>
+    </article>
+    <article class="version-panel" role="tabpanel" id="panel-v5" aria-labelledby="tab-v5" data-panel="v5">
+      <h3>v5: the distributed round</h3>
+      <p class="headline-result">node killed mid-goal: detected in 120.6 ms, state loss 0, goal accepted</p>
+      <p>Worker nodes as separate processes with their own disk stores, a coordinator placing by load and reputation and re-placing a dead node’s actors from authoritative checkpoints, a cluster runner, and a live deployment on this machine under a supervised launcher (systemd user services do not run here: no user bus).</p>
+      <p class="muted">104 tests, coverage 96% (2,126 of 2,225). Audit 180/180. Jev readiness 1.04 of 3, re-scored 1.01. Scope: one machine, localhost, not multi-host.</p>
+    </article>
+    <article class="version-panel" role="tabpanel" id="panel-v6" aria-labelledby="tab-v6" data-panel="v6">
+      <h3>v6: replicated control plane, a real issuer</h3>
+      <p class="headline-result">leader killed mid-goal: election 552.5 ms, committed placements lost 0</p>
+      <p>A 3-replica Raft-style control plane commits placements, halts, and key rotations before the coordinator proceeds. A real SPIRE server and agent (v1.16.0, SHA256 verified) issued an X.509 SVID, and the repo’s own ASN.1 code parses the SPIFFE ID from the certificate. The trace gained tamper-evident segment sealing, labelled as sealing, not WORM.</p>
+      <p class="muted">135 tests, coverage 96% (2,810 of 2,934). Audit 190/190. Jev readiness 1.02 of 3, biggest gap now scale-and-ops. Scope: the replica set shares one host and one disk.</p>
+    </article>
+  </div>
+</section>
+
+<!-- run it -->
+<section id="run" aria-labelledby="run-h">
+  <div class="wrap">
+    <div class="sec-head">
+      <h2 id="run-h">Run it yourself</h2>
+      <p>No install, no network, no keys. Clone the repo, then:</p>
+    </div>
+    <div class="cmd-list">
+      <div class="cmd"><code>python3 demo.py</code><button class="btn small ghost copy-btn" type="button" data-copy="python3 demo.py">Copy</button></div>
+      <div class="cmd"><code>python3 demo6.py</code><button class="btn small ghost copy-btn" type="button" data-copy="python3 demo6.py">Copy</button></div>
+      <div class="cmd"><code>python3 -m pytest tests/ -q</code><button class="btn small ghost copy-btn" type="button" data-copy="python3 -m pytest tests/ -q">Copy</button></div>
+    </div>
+    <p class="copy-note" id="copyNote" aria-live="polite"></p>
+    <p>Full record on GitHub:
+      <a href="https://github.com/JesunAhmadUshno/agentfleet/blob/main/SPEC.md">SPEC.md</a>,
+      <a href="https://github.com/JesunAhmadUshno/agentfleet/blob/main/BENCHMARK.md">BENCHMARK.md</a>,
+      <a href="https://github.com/JesunAhmadUshno/agentfleet/blob/main/AUDIT.md">AUDIT.md</a>,
+      <a href="https://github.com/JesunAhmadUshno/agentfleet">the repository</a>.
+    </p>
+  </div>
+</section>
+
+<!-- limits -->
+<section id="limits" aria-labelledby="lim-h">
+  <div class="wrap">
+    <div class="sec-head">
+      <h2 id="lim-h">Open problems and honest limits</h2>
+      <p>What this page does not claim, and what nobody has solved yet.</p>
+    </div>
+    <div class="limit-list">
+      <div class="limit"><h3>MicroVM isolation</h3><span class="status">host-blocked on this VM</span><p>/dev/kvm does not exist on this VM and the CPU exposes zero vmx or svm flags. The official Firecracker v1.14.1 binary, verified against the release SHA256SUMS, prints its version and can do no more without KVM. No boot was attempted or claimed. v4 ships OS-process isolation and labels it exactly that.</p></div>
+      <div class="limit"><h3>WORM trace storage</h3><span class="status">open</span><p>v6 seals trace segments so edits are detected and located. Sealing is tamper-evident, not write-once. True WORM needs object-lock storage, which this project does not have.</p></div>
+      <div class="limit"><h3>mTLS between nodes</h3><span class="status">not shipped</span><p>Cluster nodes share one cluster secret on localhost. The production form is SPIFFE SVIDs with mTLS; v6 proves real SVID issuance, and the transport upgrade is not shipped.</p></div>
+      <div class="limit"><h3>Multi-host evidence</h3><span class="status">the named frontier</span><p>Every cluster result here is one machine over localhost. Jev names scale-and-ops, multi-host and at-scale evidence, as the biggest remaining gap. A second host is the unblock.</p></div>
+      <div class="limit"><h3>Cross-organisation trust</h3><span class="status">no settled standard</span><p>v3 implements a reference shape: handshake, attenuated foreign tokens, home-side verification. A settled standard between real organisations still does not exist.</p></div>
+      <div class="limit"><h3>Consent and intent</h3><span class="status">research problems</span><p>Budgets and expiry bound the risk of week-long runs; they do not answer what a human can meaningfully review at 1,000 agents. And persistence vs malice is undecidable from logs alone: the classifier encodes one defensible policy, not the general answer.</p></div>
+    </div>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>AgentFleet, MIT License, (c) 2026 Jesun Ahmad Ushno.</span>
+    <span>Sources: Lesse (X, 2026-10-26; katelynlesse.com), Google Agent Substrate, SPIFFE, RFC 8693, NIST agent identity tenets, OWASP Agentic Top 10, Firecracker (NSDI '20), OpenTelemetry GenAI.</span>
+    <span>Every score on this page is quoted with its scope and its Jev verdict, as the repo records them.</span>
+  </div>
+</footer>
+<script src="assets/site.js" defer></script>
 </body>
 </html>
