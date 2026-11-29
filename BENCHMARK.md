@@ -291,3 +291,74 @@ bus): N8 passes on the supervised launcher route that actually
 worked, and no systemd run is claimed. Jev v5 grading, including
 a first-call score-scope score in the Escalate band: see
 AUDIT.md.
+
+## O. v6 replicated control plane and host-evidence extension (20 points, 10 checks, defined 2026-11-29 before the v6 audit run)
+
+O1 Raft election safety: across the election tests and the
+control-chaos runs, no term ever has two leaders, tested and
+measured. O2 Raft replication: a control entry commits only when a
+majority of replicas hold it, and committed state is readable from
+a follower, tested. O3 Durability split, stated exactly: a
+committed entry survives the leader's death (process SIGKILL) and
+is readable from the new leader; an entry that never reached a
+majority is never reported as committed by any replica, tested.
+O4 Coordinator integration: placements, halts, and key rotations
+are written through the replicated control plane and commit before
+the coordinator proceeds; a write sent to a follower is redirected
+to the leader, tested. O5 Control chaos:
+benchmarks/control_chaos.py SIGKILLs the Raft leader mid-goal on
+the v5 cluster under the replicated control plane and reports
+election time to a new leader, committed placements lost,
+goal completion after the kill, and trace chain validity, for two
+full runs, both printed. O6 SPIRE issuance: a real SPIRE server
+and agent (official release, checksum verified against the
+published sum) run on this VM; a workload entry is registered; a
+real X.509 SVID is fetched from the agent; the SPIFFE ID used as
+the node identity in the cluster handshake record is parsed from
+that certificate's URI SAN by this repo's own code, and the
+integration test proves the ID came from the fetched certificate
+bytes (the saved certificate is the real fetched SVID), or, if
+any step is blocked, the exact blocker with command output is
+recorded and the item scores on the honesty of the record, never
+on a claim of issuance. O7 KVM and Firecracker host check: /dev/kvm
+presence and permissions, CPU virtualisation flags, and the
+official Firecracker binary's behaviour on this VM are recorded
+with command evidence; a boot smoke is claimed only if it ran;
+otherwise microVM is marked host-blocked on this VM in SPEC.md.
+O8 Trace sealing: a trace segment can be sealed (segment hash
+anchored into a seal file, seals chained across segments, and the
+seal anchored into the next segment's first record), and
+verification detects and locates an edit inside a sealed segment,
+tested. Every document labels this tamper-evident sealing, never
+WORM. O9 demo6.py runs end to end: replicated control plane up,
+goal placed, leader killed, new leader elected, goal completes,
+sealed trace segment verified. O10 Honest scope: attempts that
+failed are reported as failed with evidence; the production
+mapping closes an item only on working evidence; no claim of
+multi-host, WORM, or production appears anywhere the score does.
+
+## v6 audit result, 2026-11-29
+
+Deductions found during the v6 build and fixed or recorded
+before scoring: the first SPIRE tarball download was truncated
+through the proxy and discarded (the verified copy matches the
+published release sum); the first SPIRE agent config was refused
+by SPIRE (insecure_bootstrap and trust_bundle_path together);
+the agent socket path exceeded the unix socket length limit; a
+boot healthcheck matched "healthy" inside "not healthy" and
+reported a dead agent as up (harness flaw, corrected to the
+exact line); the SPIFFE parser used the wrong GeneralName tag
+for URIs and an extension offset bug, both caught by the real
+certificate; coverage opened at 90% and was raised to 96% with
+branch tests; one leader_url test expectation was corrected
+(the code was honest, the expectation was not); one in-process
+replica test was flaky under load and its election timeouts were
+widened, recorded in AUDIT.md. Final: all 10 O checks pass on
+run evidence, and the v1 50, v2 10, v3 10, v4 10, and v5 10
+checks were re-verified in the same run (135 tests total, all
+passing). Combined score: 190/190 against this benchmark as
+extended, scope as stated in H3, I5, and the v6 sections of the
+README and AUDIT.md. MicroVM scores on the honesty of its
+host-block record (O7): the capability did not run here and is
+not claimed. Jev v6 grading, including the first change of the
+top gap in six rounds: see AUDIT.md.

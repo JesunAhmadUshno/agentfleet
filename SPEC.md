@@ -245,11 +245,81 @@ coverage: 96% (1,596 of 1,663 statements, coverage.py).
 Test count after v5: 104 passed (pytest, 2026-11-29). Package line
 coverage: 96% (2,126 of 2,225 statements, coverage.py).
 
+## 2f. v6 acceptance criteria (all verified 2026-11-29)
+
+46. Raft election safety: no term ever has two leaders, asserted
+    over the whole recorded run in the simulation tests and the
+    partition-heal test. Tests: test_raft_elects_one_leader_and_
+    never_two_per_term, test_raft_election_after_leader_death_
+    keeps_one_leader_per_term, test_raft_partition_heals_and_new_
+    writes_commit. PASS.
+47. Majority commit: an entry commits only when a majority of
+    replicas hold it; committed state is readable from a follower.
+    Tests: test_raft_commits_on_majority_and_followers_apply,
+    test_raft_replica_http_layer_end_to_end. PASS.
+48. The durability split, exactly: a committed entry survives the
+    leader's death (simulation and process SIGKILL); an entry that
+    never reached a majority is never reported committed by any
+    replica. Tests: test_raft_committed_entry_survives_leader_
+    death, test_raft_uncommitted_entry_is_never_reported_
+    committed, test_raft_cluster_processes_commit_redirect_and_
+    survive_leader_kill. PASS.
+49. Coordinator integration: placements commit through the replica
+    set before the coordinator proceeds (fail closed when the
+    plane is down), halts and key rotations are recorded as
+    committed entries, and a write addressed to a follower follows
+    the leader redirect. Tests: test_coordinator_commits_
+    placements_and_halt_through_control_plane, test_coordinator_
+    fails_closed_when_control_plane_is_down, test_raft_client_
+    write_via_follower_only_follows_redirect. PASS.
+50. Control chaos: the Raft leader is SIGKILLed mid-goal on the
+    v5 cluster under the replicated control plane; election time,
+    committed placements lost, goal completion, and trace chain
+    validity are measured for two full runs. Evidence:
+    benchmarks/control_chaos.py output, 2026-11-29: election
+    552.5 ms and 771.7 ms, committed placements lost 0 and 0,
+    goal accepted on the first pass in both runs, chain valid.
+    PASS.
+51. SPIRE issuance: the official SPIRE v1.16.0 server and agent
+    (SHA256 verified against the published release sum) run on
+    this VM; a workload entry is registered; a real X.509 SVID is
+    fetched; agentfleet/spiffe.py parses the SPIFFE ID
+    spiffe://agentfleet.local/agentfleet/node/node-1 out of the
+    certificate's URI SAN, and the fixture in tests/fixtures/ is
+    that fetched certificate (public cert only). Tests:
+    test_spiffe_fixture_is_a_real_svid_and_parses,
+    test_spiffe_live_fetch_from_running_agent (runs when a live
+    agent is configured). Evidence: AUDIT.md v6 addendum. PASS.
+52. KVM and Firecracker host check: /dev/kvm is absent, the CPU
+    exposes no vmx or svm flags (count 0), and the official
+    Firecracker v1.14.1 binary (release SHA256SUMS verified) runs
+    only far enough to print its version: it cannot create a VM
+    without KVM. MicroVM isolation is therefore HOST-BLOCKED on
+    this VM. No boot is claimed. Evidence: AUDIT.md v6 addendum.
+    PASS (as an evidence item; the capability stays open).
+53. Trace sealing: complete trace segments seal with a segment
+    hash, a chain across seals, and the seal anchored into the
+    next segment's first record (a TRACE_SEAL record); an edit
+    inside a sealed segment is detected and located by segment.
+    Labelled tamper-evident sealing everywhere, never WORM.
+    Tests: test_seal_records_and_verify_clean, test_seal_detects_
+    and_locates_an_edit, test_sealer_anchors_into_sqlite_trace_
+    and_verifies, test_verify_seals_detects_chain_and_seal_
+    tampering. PASS.
+54. demo6.py runs end to end: replica set up, goal placed through
+    committed entries, leader SIGKILLed mid-goal, new leader
+    elected (685.4 ms in the recorded run), goal completes,
+    sealed trace segment verified, chain valid. PASS.
+
+Test count after v6: 135 passed (pytest, 2026-11-29, including the
+live SPIRE fetch test with a running agent configured). Package
+line coverage: 96% (2,810 of 2,934 statements, coverage.py).
+
 ## 3. Reference to production mapping
 
 | Reference (this repo) | Production |
 |---|---|
-| HMAC short-lived tokens, SPIFFE-style IDs | SPIFFE/SPIRE SVIDs (X.509 or JWT), mTLS between workloads |
+| HMAC short-lived tokens, SPIFFE-style IDs | PARTLY CLOSED in v6: a real SPIRE server and agent issue X.509 SVIDs on the build machine and agentfleet/spiffe.py consumes them as node identity (see the SPIFFE adapter row). Production form remains SPIFFE/SPIRE at platform scale with mTLS between workloads; mTLS is not shipped here |
 | Attenuation-only delegation | OAuth 2.0 Token Exchange (RFC 8693) with scope down-scoping, or macaroons with caveats |
 | Consent grants with budgets | Policy engine (OPA/Cedar) evaluating per-action policy, human approval service for high-risk scopes |
 | Dict snapshot store, actor/worker pool | Google Agent Substrate on GKE (actors to workers, microVM/gVisor snapshots, sub-500 ms resume, 10x density, per Google) or Firecracker snapshot/restore |
@@ -260,7 +330,7 @@ coverage: 96% (2,126 of 2,225 statements, coverage.py).
 | Disk snapshot store (v4): content-addressed files, atomic write, verified load | CLOSED at single-machine level in v4. Production form: object storage with versioning and WORM retention for regulated fleets |
 | SQLite trace store (v4): append-only triggers, chain across restarts | CLOSED at single-machine level in v4. Production form remains OTel export to WORM storage: SQLite triggers are the strongest stdlib guarantee on one machine, not WORM |
 | HTTP service (v4): stdlib http.server, platform-token auth, localhost default | CLOSED as a deployable reference service in v4 (Dockerfile, compose, systemd unit shipped). Production form: TLS termination and a hardened ASGI/framework service behind it, same API and auth semantics |
-| Signing-key rotation (v4): kid-tagged tokens, bounded grace window | CLOSED in v4 at HMAC level. Production form remains SPIFFE/SPIRE SVID issuance (still open: no SPIRE in this repo), with rotation handled by the SPIRE server |
+| Signing-key rotation (v4): kid-tagged tokens, bounded grace window | CLOSED in v4 at HMAC level. Production form is SPIFFE/SPIRE SVID issuance with rotation handled by the SPIRE server; the issuer half of that form now runs locally (v6 SPIRE evidence), the fleet-wide cutover to SVID-only identity is not shipped |
 | Federation anchor (v3) | STILL OPEN: a settled cross-organisation standard does not exist; the HMAC anchor remains a reference shape |
 | Scored halt classifier | Streaming detection over OTel + egress logs; human-on-call confirmation for irreversible halts in high-stakes fleets |
 | Kill switch | Control-plane halt that revokes SVIDs/tokens at the authority and terminates workers; tested by game-day, not just by unit test |
@@ -277,7 +347,11 @@ coverage: 96% (2,126 of 2,225 statements, coverage.py).
 | Invariant prover (v3) | Property-based testing (Hypothesis-style) in CI over the same five invariants, with shrinking on failure |
 | Red-team battery (v3) | Scheduled adversarial game-days against staging fleets, run by a team independent of the platform team |
 | Worker node (v5): separate process, own disk store, token-verified node API, v4 runner inside | CLOSED at multi-process single-host level in v5. Production form: node hosts on separate machines, SPIFFE SVIDs with mTLS between nodes instead of a shared cluster secret, node-local stores replicated or backed by shared object storage |
-| Coordinator (v5): load placement, node heartbeats, loss detection, re-placement from authoritative disk checkpoints | CLOSED at multi-process single-host level in v5. Production form: a replicated control plane (leader election, consensus on placement state) across hosts; the v5 coordinator is a single point of control by design and is labelled that way |
+| Coordinator (v5): load placement, node heartbeats, loss detection, re-placement from authoritative disk checkpoints | CLOSED at multi-process single-host level in v5; its control plane is replicated in v6 (see the Raft row). Production form: the same split across hosts |
+| Raft control plane (v6): 3 replica processes, leader election with terms, majority commit of placements, halts, and rotations; leader SIGKILLed mid-goal in benchmarks/control_chaos.py | CLOSED at multi-process single-host level in v6. Production form: the same protocol across hosts (etcd, Consul, or a Raft library under a hardened service); a shared host failure still takes the whole replica set here, and multi-host evidence remains open |
+| SPIFFE adapter (v6): spiffe.py parses the SPIFFE ID from a real SPIRE-issued X.509 SVID and carries it as node identity in the handshake record; deploy/spire/ holds the server and agent configuration that issued it | CLOSED for issuance and consumption on one machine in v6 (join-token attestation, local trust domain agentfleet.local). Production form: platform attestation instead of join tokens, SPIFFE trust-domain federation across organisations, and mTLS between nodes with the SVID as the TLS credential (not shipped) |
+| Trace segment sealing (v6): segment hashes chained across seals, each seal anchored into the next segment's first trace record; edits in sealed segments detected and located | Tamper-evident sealing, NOT WORM, labelled that way everywhere. Production form remains WORM object storage (S3 Object Lock, GCS retention locks) under the OTel export; true WORM stays OPEN |
+| MicroVM isolation | HOST-BLOCKED on the build VM (checked 2026-11-29): /dev/kvm absent, zero vmx/svm CPU flags, the official Firecracker v1.14.1 binary verified and runnable only to its version print. Production form unchanged: Firecracker or gVisor per task on a KVM host. No boot is claimed |
 | Cluster deployment (v5): cluster.py plus the supervised launcher in deploy/ | CLOSED as a localhost deployment in v5 (systemd user services do not run on this VM; the launcher is the route that worked, and the systemd unit from v4 remains the model where systemd exists). Production form: container orchestration across hosts with the same node/coordinator split |
 
 ## 4. Threat model (summary)

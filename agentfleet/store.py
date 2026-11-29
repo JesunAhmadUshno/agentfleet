@@ -223,3 +223,143 @@ def restore_fleet(store_dir: str, max_workers: int = 8):
     for agent, data in manifest.get("reputation", {}).items():
         rep._records[agent] = AgentReputation.from_dict(data)
     return scheduler, rep
+
+# ---- v6: tamper-evident trace segment sealing (NOT WORM) ----
+# A segment is a fixed-size chunk of trace records (anchor records
+# excluded; they are boundary markers, not content). Sealing a
+# segment computes its hash over the record hashes in order, chains
+# the seal to the previous segment's seal, and anchors the seal into
+# the trace itself: the first record of the next segment is a
+# TRACE_SEAL record carrying the seal hash. Editing any record in a
+# sealed segment changes its segment hash and breaks verification
+# at that segment. This is tamper-EVIDENT sealing: it proves edits
+# happened, it does not make them impossible. True WORM needs
+# object-lock storage (S3 Object Lock, GCS retention locks) and
+# stays open in the SPEC mapping. Nothing in this repo calls this
+# WORM.
+SEAL_EVENT = "TRACE_SEAL"
+
+def _segment_hash(record_hashes: list[str]) -> str:
+    return hashlib.sha256("|".join(record_hashes).encode()).hexdigest()
+
+def _seal_hash(segment_hash: str, prev_seal_hash: str, anchor_hash: str) -> str:
+    return hashlib.sha256(
+        f"{segment_hash}|{prev_seal_hash}|{anchor_hash}".encode()).hexdigest()
+
+def seal_records(records: list[dict], segment_size: int = 100,
+                 anchors: list[str] | None = None) -> list[dict]:
+    """Pure sealing over a record list. Anchors, when given, are the
+    trace hashes of the TRACE_SEAL records that open the following
+    segment (one per segment); the store wrapper supplies the real
+    ones, tests may omit them (empty string stands in)."""
+    content = [r for r in records if r["event"] != SEAL_EVENT]
+    seals: list[dict] = []
+    prev = "GENESIS"
+    for i in range(0, len(content), segment_size):
+        chunk = content[i:i + segment_size]
+        if len(chunk) < segment_size:
+            break                               # only complete segments seal
+        seg_hash = _segment_hash([r["hash"] for r in chunk])
+        anchor = anchors[len(seals)] if anchors and len(seals) < len(anchors) else ""
+        seal = {"segment": len(seals), "first_record": i,
+                "last_record": i + len(chunk) - 1, "records": len(chunk),
+                "segment_hash": seg_hash, "prev_seal_hash": prev,
+                "anchor_hash": anchor,
+                "seal_hash": _seal_hash(seg_hash, prev, anchor)}
+        seals.append(seal)
+        prev = seal["seal_hash"]
+    return seals
+
+def verify_seals(records: list[dict], seals: list[dict],
+                 segment_size: int = 100) -> dict:
+    """Recompute every seal from the records as they now stand.
+    Returns ok True only if every segment hash, the seal chain, and
+    the anchor linkage all match; on failure it names the first bad
+    segment. An edit inside a sealed segment is detected here."""
+    anchors_in_records = [r["hash"] for r in records if r["event"] == SEAL_EVENT]
+    expected = seal_records(records, segment_size,
+                            anchors=anchors_in_records)
+    if len(expected) < len(seals):
+        return {"ok": False, "bad_segment": len(expected),
+                "reason": "records are missing: fewer complete segments than seals"}
+    prev = "GENESIS"
+    for seal in seals:
+        got = expected[seal["segment"]]
+        if seal["segment_hash"] != got["segment_hash"]:
+            return {"ok": False, "bad_segment": seal["segment"],
+                    "reason": "segment hash mismatch: a record in this segment changed"}
+        if seal["prev_seal_hash"] != prev:
+            return {"ok": False, "bad_segment": seal["segment"],
+                    "reason": "seal chain broken: prev_seal_hash does not match"}
+        if seal["seal_hash"] != got["seal_hash"]:
+            return {"ok": False, "bad_segment": seal["segment"],
+                    "reason": "seal hash mismatch: the seal itself changed"}
+        prev = seal["seal_hash"]
+    return {"ok": True, "bad_segment": None, "segments": len(seals),
+            "reason": "all sealed segments verify"}
+
+class TraceSealer:
+    """Seals complete segments of a SQLiteTraceStore into a seal
+    directory, anchoring each seal into the trace as a TRACE_SEAL
+    record that opens the next segment."""
+    def __init__(self, store: SQLiteTraceStore, seal_dir: str,
+                 segment_size: int = 100):
+        self.store = store
+        self.dir = seal_dir
+        self.segment_size = segment_size
+        os.makedirs(self.dir, exist_ok=True)
+        self._span = 0
+
+    def _seal_path(self, segment: int) -> str:
+        return os.path.join(self.dir, f"segment-{segment:04d}.json")
+
+    def existing_seals(self) -> list[dict]:
+        out = []
+        i = 0
+        while os.path.exists(self._seal_path(i)):
+            with open(self._seal_path(i)) as f:
+                out.append(json.load(f))
+            i += 1
+        return out
+
+    def seal_complete_segments(self) -> list[dict]:
+        """Seal every complete segment not already sealed. Each new
+        seal is anchored by appending its TRACE_SEAL record first,
+        so the anchor hash in the seal file is a real trace hash."""
+        records = self.store.records()
+        seals = self.existing_seals()
+        content = [r for r in records if r["event"] != SEAL_EVENT]
+        complete = len(content) // self.segment_size
+        new = []
+        for seg in range(len(seals), complete):
+            chunk = content[seg * self.segment_size:(seg + 1) * self.segment_size]
+            seg_hash = _segment_hash([r["hash"] for r in chunk])
+            prev = seals[-1]["seal_hash"] if seals else "GENESIS"
+            self._span += 1
+            anchor_hash = self.store.append(Span(
+                "sealer", f"seal-{seg}-{self._span}", None, "sealer",
+                SEAL_EVENT, {"segment": seg, "segment_hash": seg_hash}))
+            seal = {"segment": seg, "first_record": seg * self.segment_size,
+                    "last_record": (seg + 1) * self.segment_size - 1,
+                    "records": len(chunk), "segment_hash": seg_hash,
+                    "prev_seal_hash": prev, "anchor_hash": anchor_hash,
+                    "seal_hash": _seal_hash(seg_hash, prev, anchor_hash),
+                    "sealed_at": _time.time()}
+            fd, tmp = tempfile.mkstemp(dir=self.dir, prefix=".tmp-", suffix=".json")
+            try:
+                with os.fdopen(fd, "w") as f:
+                    json.dump(seal, f, sort_keys=True)
+                    f.flush()
+                    os.fsync(f.fileno())
+                os.replace(tmp, self._seal_path(seg))
+            except BaseException:
+                if os.path.exists(tmp):
+                    os.unlink(tmp)
+                raise
+            seals.append(seal)
+            new.append(seal)
+        return new
+
+    def verify(self) -> dict:
+        return verify_seals(self.store.records(), self.existing_seals(),
+                            self.segment_size)

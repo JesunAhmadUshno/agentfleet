@@ -28,7 +28,18 @@ actors from its authoritative disk checkpoints (coordinator), booted
 as one cluster by cluster.py and measured under a mid-goal SIGKILL
 by benchmarks/cluster_chaos.py. One machine, localhost, processes
 not hosts, and labelled exactly that way.
+v6 replicates the control plane (raft): placements, halts, and key
+rotations commit through a 3-replica Raft-style consensus group
+before the coordinator proceeds, and the leader can be killed
+mid-goal without losing a committed entry. Node identity gains a
+real issuer: a SPIRE server and agent run on the build machine and
+issue X.509 SVIDs, and spiffe.py parses the SPIFFE ID out of the
+certificate itself. The trace gains tamper-evident segment sealing
+(store): edits inside a sealed segment are detected and located.
+Sealing is not WORM, and microVM isolation is host-blocked on the
+build VM (no /dev/kvm, no virtualisation flags): both facts are on
+the record in AUDIT.md, not smoothed over.
 
 Stdlib only. Every claim in the README is backed by a test or a benchmark.
 """
-__version__ = "5.0.0"
+__version__ = "6.0.0"

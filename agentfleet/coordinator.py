@@ -45,6 +45,14 @@ coordinator share one cluster secret (production: SPIFFE SVIDs and
 mTLS), and the coordinator is a single point of control by design
 at this level (production: a replicated control plane). The SPEC
 mapping says so, and so does this file.
+
+v6 note: the replicated control plane now exists in this repo
+(agentfleet/raft.py). When a ControlPlaneClient is attached,
+placements, halts, and key rotations commit through the replica
+set before the coordinator proceeds; with none attached, the v5
+behaviour above is unchanged. The coordinator process itself is
+still one process: what is replicated is the control state, not
+the coordinator's execution, and the docs say so.
 """
 from __future__ import annotations
 import json, os, socket, subprocess, sys, threading, time
@@ -93,6 +101,9 @@ class Coordinator:
         self.replacement_state_loss = 0
         self.halts = 0
         self.halted = False
+        self.control_plane = None               # v6: Raft client, optional
+        self.control_writes = 0
+        self.control_failures = 0
         self._span = 0
         self._lock = threading.Lock()
         self._dispatch = self.authority.issue(
@@ -103,6 +114,38 @@ class Coordinator:
         self._span += 1
         self.traces.append(Span("coordinator", f"co{self._span}", None,
                                 "coordinator", event, attrs))
+
+    # ---- v6 replicated control plane ----
+    def attach_control_plane(self, client) -> None:
+        """Attach a Raft ControlPlaneClient. From here on,
+        placements commit through the replica set before the
+        coordinator proceeds, and halts and key rotations are
+        recorded as committed control entries. With no plane
+        attached the v5 behaviour is unchanged."""
+        self.control_plane = client
+        self._trace("CONTROL_PLANE_ATTACHED")
+
+    def _control_write(self, kind: str, key: str, value) -> dict:
+        if self.control_plane is None:
+            return {"committed": True, "skipped": True}
+        out = self.control_plane.write(
+            {"kind": kind, "key": key, "value": value})
+        if out.get("committed"):
+            self.control_writes += 1
+            self._trace("CONTROL_COMMITTED", kind=kind, key=key,
+                        index=out.get("index"))
+        else:
+            self.control_failures += 1
+            self._trace("CONTROL_WRITE_FAILED", kind=kind, key=key,
+                        error=str(out.get("error", "not committed"))[:120])
+        return out
+
+    def record_rotation(self, info: dict) -> dict:
+        """Record a signing-key rotation as a control entry."""
+        out = self._control_write("rotation", "signing-key", info)
+        if self.control_plane is not None and not out.get("committed"):
+            raise RuntimeError(f"rotation was not committed: {out}")
+        return out
 
     # ---- operator tokens (cluster API callers) ----
     def issue_operator_token(self, subject: str, scopes=OPERATOR_SCOPES,
@@ -176,6 +219,18 @@ class Coordinator:
         node = self._pick_node(exclude=self.placements.get(actor_id))
         if node is None:
             raise RuntimeError("no alive node available for placement")
+        if self.control_plane is not None:
+            # v6: the placement commits through the replicated
+            # control plane BEFORE the actor lands on the node. A
+            # placement the replica set will not commit does not
+            # proceed: fail closed, never silently unrecorded.
+            out_cp = self._control_write("placement",
+                                         f"placement:{actor_id}",
+                                         node["node_id"])
+            if not out_cp.get("committed"):
+                raise RuntimeError(
+                    f"placement of {actor_id} was not committed by the "
+                    f"control plane: {out_cp}")
         out = self._call(node, "POST", "/actors",
                          {"actor_id": actor_id, "state": state})
         with self._lock:
@@ -319,7 +374,17 @@ class Coordinator:
         self.halted = True
         self.halts += 1
         self._trace("HALT_ALL", reason=reason, by=by)
-        return {"halted": True, "reason": reason, "by": by,
+        control = None
+        if self.control_plane is not None:
+            # a halt is never blocked by the control plane: the
+            # fleet stops first, the record follows, and a failed
+            # record is reported in the result, not hidden.
+            try:
+                control = self._control_write(
+                    "halt", "halt", {"reason": reason, "by": by})
+            except Exception as e:
+                control = {"committed": False, "error": str(e)}
+        return {"halted": True, "reason": reason, "by": by, "control": control,
                 "trace_valid": self.traces.verify_chain()}
 
     def status(self) -> dict:
@@ -341,6 +406,9 @@ class Coordinator:
                     "replacements": self.replacements,
                     "replacement_state_loss": self.replacement_state_loss,
                     "halts": self.halts, "halted": self.halted,
+                    "control_writes": self.control_writes,
+                    "control_failures": self.control_failures,
+                    "control_plane": self.control_plane is not None,
                     "chain_valid": self.traces.verify_chain()}
 
     def close(self) -> None:

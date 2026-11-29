@@ -1,0 +1,28 @@
+# SPIRE agent configuration used for the AgentFleet v6 evidence run.
+# Replace __RUN_DIR__, and __JOIN_TOKEN__ with the one-time token from
+# `spire-server token generate`. NOTE: the agent socket path must be
+# SHORT: unix sockets cap at about 108 bytes, and a deep workspace
+# path exceeds it (this bit the first boot here; the socket lives in
+# /tmp for that reason, recorded in AUDIT.md). Also note: exactly one
+# of insecure_bootstrap or trust_bundle_path may be set, not both.
+agent {
+  data_dir = "__RUN_DIR__/agent-data"
+  log_level = "INFO"
+  server_address = "127.0.0.1"
+  server_port = "8081"
+  socket_path = "/tmp/afspire/agent.sock"
+  trust_domain = "agentfleet.local"
+  insecure_bootstrap = true
+  join_token = "__JOIN_TOKEN__"
+}
+plugins {
+  NodeAttestor "join_token" {
+    plugin_data {}
+  }
+  KeyManager "memory" {
+    plugin_data {}
+  }
+  WorkloadAttestor "unix" {
+    plugin_data {}
+  }
+}

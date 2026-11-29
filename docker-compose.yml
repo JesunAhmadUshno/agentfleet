@@ -1,7 +1,7 @@
 services:
   agentfleet:
     build: .
-    image: agentfleet:5.0.0
+    image: agentfleet:6.0.0
     container_name: agentfleet
     ports:
       - "127.0.0.1:8765:8765"
