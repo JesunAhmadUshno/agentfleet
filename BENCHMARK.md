@@ -77,3 +77,38 @@ misleading sequential density figure (H1, H2), coverage at 94% (G2).
 Round 2: all 50 checks pass on re-run evidence. Score: 100/100
 against this benchmark, with its scope stated in H3 and I5.
 Jev grading and re-evaluation: see AUDIT.md.
+
+## K. v2 autonomy extension (20 points, 10 checks, defined 2026-11-29 before the v2 audit run)
+
+K1 Supervisor restarts a crashed actor from its last checkpoint with
+exact checkpoint state, tested. K2 A stale heartbeat is treated as a
+crash and recovered, tested. K3 Autoscale grows the pool under queue
+pressure and shrinks it when drained, tested, and every scale event is
+traced. K4 Protective halt fires on malice-shaped behaviour and never
+on persistence alone, tested. K5 Policy gate denies by default
+(unknown action, no token, expired token), tested, and every decision
+is written to the hash-chained trace. K6 Policy gate enforces consent
+budget and delegation attenuation, tested. K7 Orchestrator runs a task
+DAG in dependency order, retries a failed task on a different agent,
+bounds retries, and blocks dependents of a failed task, tested. K8
+Orchestrator refuses tainted inputs as instructions, tested. K9
+Quorum accepts on agreement, rejects below threshold, and escalates
+on disagreement; an escalation halts the run for review, tested. K10
+Chaos simulation reports measured results (state loss, injection
+uptake, post-revocation successes) and bench2 reports median-of-5 v2
+metrics with the model scope stated beside them.
+
+## v2 audit result, 2026-11-29
+
+Deductions found during the v2 build and fixed before scoring: a real
+bug in the policy gate (delegate check without an explicit scope
+crashed on a frozenset operation, found by a new test), autoscale
+originally sized the pool after the queue drained, which hid the
+pressure it was meant to react to (fixed: demand is measured before
+the drain), package coverage opened at 94.96% (715 of 753 statements),
+under the 95% line (fixed with branch tests, re-measured 98%), and a
+mislabelled chaos output key (fixed). Final: all 10 K checks pass on
+run evidence, and the v1 50 checks were re-verified in the same run
+(45 tests total, all passing). Combined score: 120/120 against this
+benchmark as extended, scope as stated in H3, I5, and the v2 sections
+of the README and AUDIT.md. Jev v2 grading: see AUDIT.md.
