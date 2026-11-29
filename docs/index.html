@@ -108,8 +108,38 @@ not a production system (1.03 of 3), named deployment hardening as the biggest g
 scored the score-scope claim 0.57 (Escalate band), which stands on the record beside the grade. That
 verdict ships beside every score on this page.</p>
 
+<h2>v4.0: deployment hardening (2026-11-29)</h2>
+<p>Three rounds in a row, Jev named the same biggest gap: deployment hardening. v4 answers it item by item:
+task code runs in <strong>separate OS processes</strong> under CPU and memory limits with secret-shaped
+environment variables scrubbed and a timeout kill (the runner); snapshots and the hash-chained trace
+<strong>persist on disk</strong> (content-addressed files with verified loads, and SQLite with UPDATE and
+DELETE blocked by triggers); the fleet is an <strong>authenticated HTTP service</strong> (the platform's own
+tokens on every request, actor and subject recorded, localhost by default); and the token issuer
+<strong>rotates its signing key</strong> with a bounded grace window. Packaging ships as a Dockerfile,
+a compose file, and a systemd unit, statically validated only: docker is not installed on the build
+machine and no image build is claimed.</p>
+<table>
+<tr><th>v4 metric</th><th>Value</th><th>Calculation</th></tr>
+<tr><td>Tests</td><td>90 passed, 0 failed</td><td>19 v1 + 26 v2 + 23 v3 + 22 v4, pytest</td></tr>
+<tr><td>Line coverage</td><td>96%</td><td>1,596 of 1,663 package statements covered</td></tr>
+<tr><td>Soak phase 1</td><td>10,000 actors, 0.75 s, 0 errors</td><td>suspend and resume against the disk store, integrity verified per resume, one run</td></tr>
+<tr><td>Peak resident actors</td><td>10,000</td><td>all soak actors held in one scheduler</td></tr>
+<tr><td>Snapshot store size</td><td>743,340 bytes, 10,000 files</td><td>content-addressed snapshot files on disk after phase 1</td></tr>
+<tr><td>Soak phase 2</td><td>1,000 tasks, 3.64 s, 274.6 tasks/s, 0 errors</td><td>orchestrator tasks each executed as a real child process, one run</td></tr>
+<tr><td>Audit grade</td><td>160/160</td><td>v1 100, v2 20, and v3 20 re-verified + 20 v4 checks (category M), defined before the audit</td></tr>
+<tr><td>Jev grading cost, v4</td><td>USD 0.00015</td><td>3,661 input tokens x $42 per 1,000,000,000 tokens</td></tr>
+</table>
+<p><strong>Honest scope, updated:</strong> v4 is a deployable reference service. The runner is OS-process
+isolation: stronger than the in-process model, weaker than a microVM (shared kernel), and labelled exactly
+that way. SQLite triggers are not WORM storage. Tokens are still HMAC; SPIFFE/SPIRE issuance remains a
+production substitution. Jev (jev-1.13.0) graded readiness as a solid reference implementation, not a
+production system (1.03 of 3), named deployment hardening as the biggest gap for the fourth round
+(narrowed to microVM isolation, SPIFFE issuance, WORM storage, and a federation standard), and scored
+the score-scope claim 0.64 (Review band) before mitigation and 0.93 after it, with overclaim risk at
+0.72. That verdict ships beside every score on this page.</p>
+
 <h2>Run it</h2>
-<p><code>python3 demo.py</code> &nbsp; <code>python3 demo2.py</code> &nbsp; <code>python3 demo3.py</code> &nbsp; <code>python3 -m pytest tests/ -q</code> &nbsp; <code>python3 benchmarks/bench.py</code> &nbsp; <code>python3 benchmarks/bench2.py</code> &nbsp; <code>python3 benchmarks/bench3.py</code> &nbsp; <code>python3 benchmarks/chaos.py</code> &nbsp; <code>python3 benchmarks/prove.py</code> &nbsp; <code>python3 benchmarks/redteam.py</code><br>
+<p><code>python3 demo.py</code> &nbsp; <code>python3 demo2.py</code> &nbsp; <code>python3 demo3.py</code> &nbsp; <code>python3 demo4.py</code> &nbsp; <code>python3 serve.py</code> &nbsp; <code>python3 -m pytest tests/ -q</code> &nbsp; <code>python3 benchmarks/bench.py</code> &nbsp; <code>python3 benchmarks/bench2.py</code> &nbsp; <code>python3 benchmarks/bench3.py</code> &nbsp; <code>python3 benchmarks/chaos.py</code> &nbsp; <code>python3 benchmarks/prove.py</code> &nbsp; <code>python3 benchmarks/redteam.py</code> &nbsp; <code>python3 benchmarks/soak.py</code><br>
 Stdlib only. No install, no network, no keys.</p>
 <p>Code: <a href="https://github.com/JesunAhmadUshno/agentfleet">github.com/JesunAhmadUshno/agentfleet</a></p>
 

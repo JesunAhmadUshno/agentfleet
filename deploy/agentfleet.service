@@ -1,0 +1,20 @@
+[Unit]
+Description=AgentFleet HTTP service
+After=network.target
+
+[Service]
+Type=simple
+User=agentfleet
+Group=agentfleet
+WorkingDirectory=/opt/agentfleet
+EnvironmentFile=-/etc/agentfleet/agentfleet.env
+ExecStart=/usr/bin/python3 /opt/agentfleet/serve.py --host 127.0.0.1 --port 8765 --store-dir /var/lib/agentfleet/store
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/agentfleet
+
+[Install]
+WantedBy=multi-user.target

@@ -138,6 +138,39 @@ the five core invariants and reports violations per invariant. L10
 Red-team battery runs the six named attacks against a live fleet and
 reports successes per attack.
 
+## M. v4 deployment hardening extension (20 points, 10 checks, defined 2026-11-29 before the v4 audit run)
+
+M1 Process runner: agent task code executes in a separate OS
+process with resource limits (CPU time and memory via
+resource.setrlimit in the child) and no inherited environment
+secrets, tested. M2 A wall-clock timeout kills a runaway task and a
+crashing task is contained: the fleet survives, the actor is marked
+failed, and the supervisor restart path still works, tested. M3
+Disk snapshot store: content-addressed files, atomic write via temp
+plus rename, and a corrupted snapshot file is detected and rejected
+on load, tested. M4 SQLite trace store: append-only enforced by
+triggers blocking UPDATE and DELETE, hash chain maintained across
+close and reopen, tested. M5 A fleet restarted from disk recovers
+actors, reputation records, and the full trace, and replay still
+verifies on the recovered records, tested. M6 HTTP service: a goal
+runs end to end over the API on an ephemeral port, the fleet halts
+over the API, and the server shuts down cleanly, tested. M7 Service
+auth: unauthenticated requests are denied, over-scope requests are
+denied with named reasons, and every authenticated request records
+actor and subject, tested. M8 Key rotation: tokens issued under the
+previous key verify during a bounded grace window and fail after
+it; tokens under the new key verify throughout; rotation events are
+traced, tested. M9 Packaging: Dockerfile (python:3.12-slim,
+non-root user, runs serve.py), docker-compose.yml with a named
+volume for the store, and a systemd unit under deploy/ are present
+and statically valid; a docker build is claimed only if docker
+actually ran on this machine. M10 Soak: benchmarks/soak.py runs
+10,000 actors through suspend and resume cycles against the disk
+store and 1,000 tasks through the orchestrator with the process
+runner, and reports wall time, the real error count, peak resident
+actors, and snapshot store size on disk, as one long run (not a
+median).
+
 ## v3 audit result, 2026-11-29
 
 Deductions found during the v3 build and fixed before scoring: the
@@ -158,3 +191,32 @@ as extended, scope as stated in H3, I5, and the v3 sections of the
 README and AUDIT.md. Jev v3 grading, including two scores below the
 Act band and one re-evaluation score in the Escalate band, recorded
 in full: see AUDIT.md.
+
+## v4 audit result, 2026-11-29
+
+Deductions found during the v4 build and fixed before scoring: the
+runner's crash path raised EOFError out of the pipe read instead of
+returning a crashed result (fixed: EOF on the result pipe is the
+crash signal, regression tests kept); the SQLite trace store failed
+from HTTP handler threads (sqlite3 connections are thread-bound by
+default; fixed with a shared connection under a lock, which also
+serialises chain appends); the SQLite store did not create its
+parent directory (fixed in the store); a coverage measurement gap
+(the forked child's lines are invisible to the parent process's
+coverage; the child entry point was made unit-testable and is
+exercised in-process, while the fork path is covered by integration
+tests; the plain parent-process measurement is the one quoted);
+serve.py printed its boot lines unflushed (fixed) and had no SIGTERM
+handler (added: clean persist and close, verified live); the halt
+test's expectation was corrected (a halt revokes the caller's own
+root grant, so a post-halt call is denied at authentication, which
+is the kill switch working as designed); and the demo4 fixture
+double-counted a reputation outcome the orchestrator legitimately
+records (fixture fixed, mechanism unchanged). Final: all 10 M
+checks pass on run evidence, and the v1 50, v2 10, and v3 10 checks
+were re-verified in the same run (90 tests total, all passing).
+Combined score: 160/160 against this benchmark as extended, scope
+as stated in H3, I5, and the v4 sections of the README and AUDIT.md.
+Docker is not installed on this machine: M9 passes on static
+validation only and no image build is claimed anywhere. Jev v4
+grading: see AUDIT.md.

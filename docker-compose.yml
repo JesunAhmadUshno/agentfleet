@@ -1,0 +1,16 @@
+services:
+  agentfleet:
+    build: .
+    image: agentfleet:4.0.0
+    container_name: agentfleet
+    ports:
+      - "127.0.0.1:8765:8765"
+    environment:
+      AGENTFLEET_SECRET: "${AGENTFLEET_SECRET:-agentfleet-dev-secret-change-me-0123456789}"
+    volumes:
+      - agentfleet-store:/data
+    restart: unless-stopped
+
+volumes:
+  agentfleet-store:
+    name: agentfleet-store

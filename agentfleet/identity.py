@@ -59,7 +59,17 @@ class Token:
     chain: tuple              # root human -> ... -> this agent
 
 class IdentityAuthority:
-    """Issues and verifies short-lived workload tokens. One authority per fleet."""
+    """Issues and verifies short-lived workload tokens. One authority per fleet.
+
+    v4 adds signing-key rotation. Every token carries the id of the
+    key that signed it (kid). rotate() retires the current key into a
+    bounded grace window: tokens signed under it keep verifying until
+    the window closes, then fail. Tokens under the new key verify
+    throughout. Rotation events are recorded on the authority
+    (rotation_events) so the service layer can write them to the
+    hash-chained trace; the authority itself owns no trace store.
+    Production mapping: SPIRE server key rotation with SVID TTLs
+    bounded by the rotation interval; the shape is the same."""
     def __init__(self, secret: bytes, ttl: float = 300.0):
         if len(secret) < 16:
             raise ValueError("secret too short")
@@ -67,6 +77,31 @@ class IdentityAuthority:
         self.ttl = ttl
         self.grants: dict[str, ConsentGrant] = {}
         self._revoked_jti: set[str] = set()
+        self._kid = 1
+        self._retired: dict[str, tuple[bytes, float]] = {}
+        self.rotation_events: list[dict] = []
+
+    @property
+    def current_key_id(self) -> str:
+        return f"k{self._kid}"
+
+    # ---- key rotation (v4) ----
+    def rotate(self, new_secret: bytes, grace_seconds: float, now: float | None = None) -> dict:
+        """Retire the current signing key into a grace window and start
+        signing with new_secret. Returns the rotation event (also kept
+        in rotation_events for tracing by the caller)."""
+        if len(new_secret) < 16:
+            raise ValueError("secret too short")
+        now = time.time() if now is None else now
+        old_kid = self.current_key_id
+        self._retired[old_kid] = (self._secret, now + grace_seconds)
+        self._secret = new_secret
+        self._kid += 1
+        ev = {"event": "KEY_ROTATION", "from_key": old_kid,
+              "to_key": self.current_key_id, "at": now,
+              "grace_until": now + grace_seconds}
+        self.rotation_events.append(ev)
+        return ev
 
     # ---- consent ----
     def grant_consent(self, human: str, scopes, ttl: float, max_actions: int, now: float | None = None) -> ConsentGrant:
@@ -98,6 +133,7 @@ class IdentityAuthority:
         wid = f"spiffe://fleet/{role}/{uuid.uuid4().hex[:12]}"
         payload = {"wid": wid, "sub": subject, "scp": sorted(scopes), "exp": exp,
                    "jti": uuid.uuid4().hex, "gid": grant.grant_id if grant else None,
+                   "kid": self.current_key_id,
                    "chain": list(chain) + [wid]}
         return Token(self._sign(payload), wid, subject, frozenset(scopes), exp,
                      payload["gid"], tuple(payload["chain"]))
@@ -122,14 +158,24 @@ class IdentityAuthority:
         now = time.time() if now is None else now
         try:
             body, sig = raw.split(".")
-            expect = _b64(hmac.new(self._secret, body.encode(), hashlib.sha256).digest())
-            if not hmac.compare_digest(sig, expect):
-                raise PermissionError("bad signature")
             p = json.loads(_unb64(body))
-        except PermissionError:
-            raise
         except Exception:
             raise PermissionError("malformed token")
+        # v4: select the signing key by the token's kid. The current key
+        # always verifies; a retired key verifies only inside its grace
+        # window; anything else is rejected before the signature check.
+        kid = p.get("kid")
+        if kid is None or kid == self.current_key_id:
+            key = self._secret
+        elif kid in self._retired:
+            key, grace_until = self._retired[kid]
+            if now > grace_until:
+                raise PermissionError("signing key retired (grace window closed)")
+        else:
+            raise PermissionError("unknown signing key")
+        expect = _b64(hmac.new(key, body.encode(), hashlib.sha256).digest())
+        if not hmac.compare_digest(sig, expect):
+            raise PermissionError("bad signature")
         if p["jti"] in self._revoked_jti:
             raise PermissionError("token revoked (kill switch)")
         if now >= p["exp"]:

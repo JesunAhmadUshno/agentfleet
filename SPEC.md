@@ -1,6 +1,6 @@
 # AgentFleet: Spec and Production Mapping
 
-Status: v3.0, 2026-11-29 (earlier sections unchanged below the v3 block).
+Status: v4.0, 2026-11-29 (earlier sections unchanged below the v4 block).
 Source essay: Katelyn Lesse, "The new set of
 problems for engineers to solve" (X, 2026-10-26). Amplified by Addy
 Osmani, LinkedIn, 2026-11-29.
@@ -141,6 +141,59 @@ coverage: 98% (735 of 753 statements, coverage.py).
 Test count after v3: 68 passed (pytest, 2026-11-29). Package line
 coverage: 97% (1,188 of 1,226 statements, coverage.py).
 
+## 2d. v4 acceptance criteria (all verified 2026-11-29)
+
+30. Task code executes in a separate OS process with CPU and memory
+    limits applied in the child, and secret-shaped environment
+    variables are scrubbed before task code runs. Tests:
+    test_runner_echo_and_sum, test_runner_scrubs_secret_environment,
+    test_runner_memory_limit_contains_allocation,
+    test_runner_child_logic_in_process. PASS.
+31. A runaway task is killed at the wall-clock timeout and a
+    crashing task is contained: the fleet survives, and the
+    supervisor restart path restarts the affected actor from its
+    checkpoint. Tests: test_runner_timeout_kills_runaway_and_fleet_survives,
+    test_runner_crash_contained_and_supervisor_restarts. PASS.
+32. Disk snapshots are content-addressed, written atomically, and a
+    corrupted snapshot file is detected and rejected on load. Tests:
+    test_disk_snapshot_roundtrip_and_content_addressing,
+    test_disk_snapshot_corruption_detected,
+    test_restore_rejects_corrupted_snapshot. PASS.
+33. The SQLite trace store blocks UPDATE and DELETE by trigger,
+    and the hash chain continues and verifies across close and
+    reopen. Test: test_sqlite_trace_append_only_and_chain_across_reopen.
+    PASS.
+34. A fleet restarted from disk recovers actors, reputation, and
+    the full trace, and replay verifies on the recovered records.
+    Tests: test_fleet_restart_from_disk_recovers_everything,
+    test_persist_without_reputation_and_dead_actor_restore. Evidence:
+    demo4.py output. PASS.
+35. The HTTP service runs a goal end to end over the API, halts the
+    fleet over the API, and shuts down cleanly; unauthenticated and
+    over-scope requests are denied with named reasons, and actor and
+    subject are recorded on every authenticated request. Tests:
+    test_service_goal_end_to_end_and_halt,
+    test_service_auth_denials_have_named_reasons,
+    test_service_single_task_and_bad_body,
+    test_service_actor_list_bearer_auth_and_persist. Evidence:
+    demo4.py and the serve.py boot check. PASS.
+36. Key rotation: previous-key tokens verify inside the grace
+    window and fail after it; new-key tokens verify throughout;
+    rotation events are recorded and traced by the service. Tests:
+    test_key_rotation_three_phases,
+    test_key_rotation_rejects_unknown_key_and_short_secret,
+    test_service_traces_rotation. PASS.
+37. Packaging: Dockerfile, docker-compose.yml, and the systemd unit
+    are present and statically validated. Docker is not installed on
+    this machine, so no image build is claimed. Evidence:
+    PACKAGING_STATIC_OK check, 2026-11-29. PASS (static only).
+38. Soak: 10,000 actors through suspend and resume against the disk
+    store, 1,000 tasks through the orchestrator with the process
+    runner, 0 errors, one run reported as one run. Evidence:
+    benchmarks/soak.py output, 2026-11-29. PASS.
+Test count after v4: 90 passed (pytest, 2026-11-29). Package line
+coverage: 96% (1,596 of 1,663 statements, coverage.py).
+
 ## 3. Reference to production mapping
 
 | Reference (this repo) | Production |
@@ -152,6 +205,12 @@ coverage: 97% (1,188 of 1,226 statements, coverage.py).
 | Isolation ladder enum + policy | runsc (gVisor) or Firecracker/Cloud Hypervisor microVMs per worker pool; full VMs for regulated tenants |
 | Egress proxy placeholder swap | Agent Substrate gateway / Anthropic Managed Agents egress proxy pattern: vault outside sandbox, credential injected per destination |
 | Hash-chained trace store | OTel traces (GenAI semantic conventions) exported to a write-only collector; WORM object storage for audit retention |
+| Process runner (v4): OS-process isolation, rlimits, env scrub, timeout kill | CLOSED at process level in v4. Production form remains a microVM (Firecracker) or gVisor sandbox per task: shared-kernel process isolation is stronger than in-process and weaker than a microVM, and is labelled exactly that way |
+| Disk snapshot store (v4): content-addressed files, atomic write, verified load | CLOSED at single-machine level in v4. Production form: object storage with versioning and WORM retention for regulated fleets |
+| SQLite trace store (v4): append-only triggers, chain across restarts | CLOSED at single-machine level in v4. Production form remains OTel export to WORM storage: SQLite triggers are the strongest stdlib guarantee on one machine, not WORM |
+| HTTP service (v4): stdlib http.server, platform-token auth, localhost default | CLOSED as a deployable reference service in v4 (Dockerfile, compose, systemd unit shipped). Production form: TLS termination and a hardened ASGI/framework service behind it, same API and auth semantics |
+| Signing-key rotation (v4): kid-tagged tokens, bounded grace window | CLOSED in v4 at HMAC level. Production form remains SPIFFE/SPIRE SVID issuance (still open: no SPIRE in this repo), with rotation handled by the SPIRE server |
+| Federation anchor (v3) | STILL OPEN: a settled cross-organisation standard does not exist; the HMAC anchor remains a reference shape |
 | Scored halt classifier | Streaming detection over OTel + egress logs; human-on-call confirmation for irreversible halts in high-stakes fleets |
 | Kill switch | Control-plane halt that revokes SVIDs/tokens at the authority and terminates workers; tested by game-day, not just by unit test |
 | Supervisor heartbeats, checkpoints, autoscale (v2) | Agent Substrate / Kubernetes-style control loop over real worker pools: liveness probes, snapshot restore, HPA-style scaling on queue depth |

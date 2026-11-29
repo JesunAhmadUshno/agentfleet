@@ -16,7 +16,12 @@ v3 adds reputation-weighted routing with a task market, a predictive
 supervisor that pre-warms ahead of spikes, cross-fleet federation with
 attenuated tokens and home-side verification, deterministic trace
 replay, an invariant prover, and a red-team battery.
+v4 is deployment hardening: task code runs in separate OS processes
+under resource limits (runner), snapshots and the hash-chained trace
+persist on disk (store), the fleet is served over authenticated HTTP
+(service, serve.py), and the token issuer rotates its signing key
+with a bounded grace window (identity).
 
 Stdlib only. Every claim in the README is backed by a test or a benchmark.
 """
-__version__ = "3.0.0"
+__version__ = "4.0.0"
