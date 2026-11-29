@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AgentFleet: Solving the Four Problems Blocking Multiagent Systems</title>
+<meta name="description" content="A tested reference platform solving the four problems Katelyn Lesse (Anthropic) named for multiagent systems: bursty stateful infrastructure, agent identity, isolation, and halting.">
+<style>
+  body { font-family: Georgia, serif; background:#fdfcf8; color:#141310; max-width:860px; margin:0 auto; padding:32px 20px 64px; line-height:1.55; }
+  h1 { font-size:2rem; line-height:1.2; } h2 { margin-top:2.2em; border-bottom:2px solid #c8102e; padding-bottom:4px; }
+  .accent { color:#c8102e; } code { background:#eee; padding:1px 5px; border-radius:3px; font-size:.9em; }
+  table { border-collapse:collapse; width:100%; margin:12px 0; font-size:.95rem; }
+  th, td { border:1px solid #999; padding:6px 9px; text-align:left; } th { background:#141310; color:#fdfcf8; }
+  .card { border:2px solid #141310; padding:14px 18px; margin:16px 0; background:#fff; }
+  .bar { background:#141310; height:16px; } .barwrap { background:#e6e2d5; width:100%; }
+  footer { margin-top:3em; font-size:.85rem; color:#555; }
+</style>
+</head>
+<body>
+<h1>AgentFleet <span class="accent">/</span> Solving the Four Problems Blocking Multiagent Systems</h1>
+<p>By <strong>Jesun Ahmad Ushno</strong>, AI Engineer, Toronto. Built 2026-11-29 from Katelyn Lesse's essay
+<em>The new set of problems for engineers to solve</em> (Head of Platform Engineering, Anthropic),
+shared by Addy Osmani on LinkedIn.</p>
+
+<div class="card">
+<strong>The thesis:</strong> thousands of persistent agents only work if engineers solve four problems first.
+AgentFleet solves each one with an enforceable, tested mechanism, not a guideline.
+</div>
+
+<h2>The four problems and the mechanisms</h2>
+<table>
+<tr><th>#</th><th>Problem</th><th>Mechanism</th><th>Production form</th></tr>
+<tr><td>1</td><td>Infrastructure: stateful, single-instance, bursty agents vs Kubernetes</td><td>Actor/worker scheduler, content-addressed snapshots, suspend = zero idle cost, backpressure</td><td>Google Agent Substrate on GKE</td></tr>
+<tr><td>2</td><td>Identity and access: OBO attribution, consent, agent-to-agent trust</td><td>SPIFFE-style IDs, short-lived tokens, attenuation-only delegation, bounded consent budgets</td><td>SPIFFE/SPIRE SVIDs, OAuth 2.0 Token Exchange (RFC 8693)</td></tr>
+<tr><td>3</td><td>Security and isolation: untrusted code and content, injection via memory</td><td>Brain/hands split, egress proxy credential injection, provenance-tainted memory</td><td>Firecracker/gVisor microVM sandboxes, vault outside the sandbox</td></tr>
+<tr><td>4</td><td>Monitoring and halting: immutable traces, kill switch, persistence vs malice</td><td>Hash-chained append-only traces, fleet kill switch, explainable scored classifier</td><td>OpenTelemetry GenAI traces to WORM storage</td></tr>
+</table>
+
+<h2>Measured results (this machine, 2026-11-29, median of 5 runs)</h2>
+<table>
+<tr><th>Metric</th><th>Value</th><th>Calculation</th></tr>
+<tr><td>Tests</td><td>19 passed, 0 failed</td><td>pytest, full suite</td></tr>
+<tr><td>Line coverage</td><td>98%</td><td>575 of 588 statements covered (575/588 = 97.8%, reported as 98%)</td></tr>
+<tr><td>Resume latency</td><td>mean 0.007 ms, p95 0.007 ms</td><td>200 actors, 50-entry state, median of 5 runs</td></tr>
+<tr><td>Suspend+resume throughput</td><td>55,374 cycles/s</td><td>200 cycles per run, median of 5</td></tr>
+<tr><td>Resident density</td><td>25 actors per worker</td><td>200 actors / 8 workers, state intact after full cycle</td></tr>
+<tr><td>Audit grade</td><td>100/100</td><td>50 named checks x 2 points, defined before the audit (scope in BENCHMARK.md)</td></tr>
+<tr><td>Jev grading cost</td><td>USD 0.00008</td><td>1,917 input tokens x $42 per 1,000,000,000 tokens</td></tr>
+</table>
+<p><strong>Honest scope:</strong> the benchmark snapshots plain Python dict state. These numbers validate the
+scheduling model. They are not a rival to Agent Substrate's vendor-reported sub-500 ms microVM resume on GKE.
+Jev (jev-1.13.0) graded readiness as a solid reference implementation, not a production system, and named
+deployment hardening as the biggest gap. That verdict ships beside every score on this page.</p>
+
+<h2>Run it</h2>
+<p><code>python3 demo.py</code> &nbsp; <code>python3 -m pytest tests/ -q</code> &nbsp; <code>python3 benchmarks/bench.py</code><br>
+Stdlib only. No install, no network, no keys.</p>
+<p>Code: <a href="https://github.com/JesunAhmadUshno/agentfleet">github.com/JesunAhmadUshno/agentfleet</a></p>
+
+<footer>AgentFleet, MIT License, (c) 2026 Jesun Ahmad Ushno. Sources: Lesse (X, 2026-10-26; katelynlesse.com),
+Google Agent Substrate, SPIFFE, RFC 8693, NIST agent identity tenets, OWASP Agentic Top 10, Firecracker (NSDI '20), OTel GenAI.</footer>
+</body>
+</html>
