@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "agentfleet"
-version = "4.0.0"
+version = "5.0.0"
 description = "Reference platform solving the four multiagent problems named by Katelyn Lesse (2026): bursty stateful infrastructure, agent identity, isolation, halting."
 requires-python = ">=3.10"
 license = { text = "MIT" }

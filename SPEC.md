@@ -1,6 +1,6 @@
 # AgentFleet: Spec and Production Mapping
 
-Status: v4.0, 2026-11-29 (earlier sections unchanged below the v4 block).
+Status: v5.0, 2026-11-29 (earlier sections unchanged below the v5 block).
 Source essay: Katelyn Lesse, "The new set of
 problems for engineers to solve" (X, 2026-10-26). Amplified by Addy
 Osmani, LinkedIn, 2026-11-29.
@@ -194,6 +194,57 @@ coverage: 97% (1,188 of 1,226 statements, coverage.py).
 Test count after v4: 90 passed (pytest, 2026-11-29). Package line
 coverage: 96% (1,596 of 1,663 statements, coverage.py).
 
+## 2e. v5 acceptance criteria (all verified 2026-11-29)
+
+39. A worker node is a separate OS process exposing accept-task,
+    heartbeat, actor-read, and drain endpoints; a request with a
+    missing, forged, or over-scope token is refused with the denial
+    reason named and does no work. Tests:
+    test_node_refuses_bad_and_missing_tokens,
+    test_node_health_needs_no_auth. PASS.
+40. Node tasks run through the v4 process runner, results return
+    labelled tainted, and every task checkpoints the actor's state
+    into the node's own disk store, verified from disk. Tests:
+    test_node_accepts_task_and_checkpoints_to_its_own_disk,
+    test_node_drain_refuses_new_tasks,
+    test_node_service_branches_and_http_edges. PASS.
+41. The coordinator places actors by node load, keeps the
+    authoritative checkpoint copy of every actor's state, and runs
+    a goal across more than one node. Tests:
+    test_coordinator_places_by_load_and_runs_tasks,
+    test_coordinator_goal_runs_across_nodes. PASS.
+42. Node loss is detected by heartbeat timeout and by a failed task
+    call; the dead node's actors are re-placed onto surviving nodes
+    from the coordinator's checkpoints, the in-flight task is
+    retried exactly once and counted, and checkpointed state loss
+    measured across the process boundary at re-placement is zero.
+    Tests: test_coordinator_replaces_dead_node_actors_without_state_loss,
+    test_cluster_killed_node_process_is_replaced. Evidence:
+    benchmarks/cluster_chaos.py, two runs. PASS.
+43. The coordinator serves GET /cluster as JSON (nodes, actors per
+    node, tasks completed, halts) behind platform token auth, read
+    by a test from a live cluster booted through the real cluster
+    runner; goals and halt run over the same API. Tests:
+    test_cluster_status_endpoint_from_live_cluster,
+    test_cluster_api_error_branches. PASS.
+44. Live deployment on this VM: systemd user services do not work
+    here (no user bus, verified), so the cluster is deployed with
+    the supervised launcher in deploy/ (pidfile, status command),
+    the health endpoint answers, one goal runs through the live
+    deployment over HTTP across all three nodes, and the deployment
+    is then shut down cleanly with a pgrep check showing no orphan
+    processes. Evidence: deployment log in the audit addendum. PASS.
+45. Cluster chaos: with a goal running across 3 nodes, one node
+    process is SIGKILLed mid-run; detection time, re-placement
+    count, tasks completed after the kill, checkpointed state loss,
+    in-flight retries, and wall time to full recovery are measured
+    and reported for two full runs. The federation-leader variant
+    is not applicable (this design has no federation leader role)
+    and is stated, not faked. Evidence: benchmarks/cluster_chaos.py
+    output, 2026-11-29. PASS.
+Test count after v5: 104 passed (pytest, 2026-11-29). Package line
+coverage: 96% (2,126 of 2,225 statements, coverage.py).
+
 ## 3. Reference to production mapping
 
 | Reference (this repo) | Production |
@@ -225,6 +276,9 @@ coverage: 96% (1,596 of 1,663 statements, coverage.py).
 | Trace replay (v3) | Replay over the OTel/WORM trace archive for incident reconstruction and auditor time travel |
 | Invariant prover (v3) | Property-based testing (Hypothesis-style) in CI over the same five invariants, with shrinking on failure |
 | Red-team battery (v3) | Scheduled adversarial game-days against staging fleets, run by a team independent of the platform team |
+| Worker node (v5): separate process, own disk store, token-verified node API, v4 runner inside | CLOSED at multi-process single-host level in v5. Production form: node hosts on separate machines, SPIFFE SVIDs with mTLS between nodes instead of a shared cluster secret, node-local stores replicated or backed by shared object storage |
+| Coordinator (v5): load placement, node heartbeats, loss detection, re-placement from authoritative disk checkpoints | CLOSED at multi-process single-host level in v5. Production form: a replicated control plane (leader election, consensus on placement state) across hosts; the v5 coordinator is a single point of control by design and is labelled that way |
+| Cluster deployment (v5): cluster.py plus the supervised launcher in deploy/ | CLOSED as a localhost deployment in v5 (systemd user services do not run on this VM; the launcher is the route that worked, and the systemd unit from v4 remains the model where systemd exists). Production form: container orchestration across hosts with the same node/coordinator split |
 
 ## 4. Threat model (summary)
 
